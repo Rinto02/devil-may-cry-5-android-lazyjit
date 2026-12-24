@@ -448,8 +448,46 @@ void dispatch(CPU *c, uint64_t target)
     extern int w64_jit_dispatch(CPU *c, uint64_t target);
     if (tm && w64_jit_dispatch(c, target)) return;
 #endif
-    if (target == 0) w64_fatal(c, "call to NULL");
-    w64_fatal(c, "dispatch to unknown guest address %#llx", (unsigned long long)target);
+    /* Unknown target (DMC5 2026-12-24: host heap address 0x70730c4cf0, rcx==target,
+     * while playing at 22-39 fps). A leaked host object/callback pointer must not
+     * kill a playable session: log it with a memory dump for root-cause, return 0
+     * to the caller, and only go fatal if it repeats unboundedly. */
+    {
+        static _Atomic int recoveries;
+        int n = atomic_fetch_add(&recoveries, 1) + 1;
+        if (n <= 16 || (n % 64) == 0) {
+            w64_log("[dispatch-recover] #%d unknown target %#llx rcx %#llx rdx %#llx r8 %#llx r9 %#llx rax %#llx rsp %#llx",
+                    n, (unsigned long long)target, (unsigned long long)c->rcx,
+                    (unsigned long long)c->rdx, (unsigned long long)c->r8,
+                    (unsigned long long)c->r9, (unsigned long long)c->rax,
+                    (unsigned long long)c->rsp);
+            /* Dump qwords at target/rcx when readable (maps check, crash-path only). */
+            FILE *mf = fopen("/proc/self/maps", "r");
+            if (mf) {
+                char line[512];
+                uint64_t lo = 0, hi = 0;
+                while (fgets(line, sizeof line, mf)) {
+                    unsigned long long a, b; char perms[8] = {0};
+                    if (sscanf(line, "%llx-%llx %7s", &a, &b, perms) == 3 &&
+                        target >= a && target + 64 <= b && perms[0] == 'r') { lo = a; hi = b; break; }
+                }
+                fclose(mf);
+                if (lo) {
+                    w64_log("[dispatch-recover] target in readable map %#llx-%#llx qwords: %#llx %#llx %#llx %#llx",
+                            (unsigned long long)lo, (unsigned long long)hi,
+                            (unsigned long long)rd64(target), (unsigned long long)rd64(target + 8),
+                            (unsigned long long)rd64(target + 16), (unsigned long long)rd64(target + 24));
+                } else {
+                    w64_log("[dispatch-recover] target not in a readable map");
+                }
+            }
+            w64_backtrace(c);
+        }
+        if (n > 512) w64_fatal(c, "dispatch to unknown guest address %#llx (recovery cap)", (unsigned long long)target);
+        c->rax = 0;
+        c->rip = pop64(c);
+        return;
+    }
 }
 
 void dispatch_jmp(CPU *c, uint64_t target) { dispatch(c, target); }

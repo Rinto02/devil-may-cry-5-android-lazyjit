@@ -174,7 +174,7 @@ public class Launcher extends Activity {
         return mi.totalMem > 0L && mi.totalMem <= (9L << 30);
     }
 
-    private String defaultPreset() { return "balanced"; }
+    private String defaultPreset() { return "low"; } // DMC5: balanced flagship profile measured 13-39 fps; Low first, user can raise
     private int defaultFps() { return isLowRamDevice() ? 30 : 50; }
     private String defaultRes() {
         if (!isLowRamDevice()) return "720";

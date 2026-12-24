@@ -281,12 +281,37 @@ static void method(CPU *c)
             int32_t sz = AI(3);
             if (fn && buf && sz >= 0) {
                 steam_save_path(fn, sp, sizeof sp);
-                FILE *fp = fopen(sp, "wb");
-                if (fp) {
-                    if (sz > 0) fwrite(buf, 1, (size_t)sz, fp);
-                    fclose(fp);
+                /* DMC5 rewrites the same ~13 MB save repeatedly while playing;
+                 * skip identical content and throttle logging (per-write log
+                 * flush + rewrite stalls the guest thread). */
+                int identical = 0;
+                FILE *rf = fopen(sp, "rb");
+                if (rf) {
+                    if (fseek(rf, 0, SEEK_END) == 0 && ftell(rf) == sz && fseek(rf, 0, SEEK_SET) == 0) {
+                        identical = 1;
+                        const uint8_t *p = (const uint8_t *)buf;
+                        uint8_t chunk[65536];
+                        int32_t left = sz;
+                        while (left > 0) {
+                            size_t want = left > (int32_t)sizeof chunk ? sizeof chunk : (size_t)left;
+                            if (fread(chunk, 1, want, rf) != want || memcmp(chunk, p, want) != 0) { identical = 0; break; }
+                            p += want; left -= (int32_t)want;
+                        }
+                    }
+                    fclose(rf);
+                }
+                if (identical) {
                     r = 1;
-                    w64_log("[steam] RemoteStorage FileWrite(%s, %d B) -> ok", fn, sz);
+                } else {
+                    FILE *fp = fopen(sp, "wb");
+                    if (fp) {
+                        if (sz > 0) fwrite(buf, 1, (size_t)sz, fp);
+                        fclose(fp);
+                        r = 1;
+                        static int write_logs;
+                        if (__atomic_fetch_add(&write_logs, 1, __ATOMIC_RELAXED) < 8)
+                            w64_log("[steam] RemoteStorage FileWrite(%s, %d B) -> ok", fn, sz);
+                    }
                 }
             }
         } else if (k == 1) { /* FileRead(pchFile, pvData, cubDataToRead) */

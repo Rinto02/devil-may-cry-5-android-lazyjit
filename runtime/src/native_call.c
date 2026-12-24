@@ -28,8 +28,17 @@ int32_t hp_dxgi_create_factory(uint32_t flags, const void *riid, void **out);
 
 enum { NK_UNKNOWN = 0, NK_GENERIC, NK_CLEAR_DSV, NK_SET_MINLOD, NK_GET_MINLOD, NK_PRESENT, NK_PRESENT1, NK_CREATE_SC, NK_CREATE_SC_HWND, NK_RESIZE_BUFFERS, NK_REG4, NK_REG8, NK_DESC_FIRST = 16 };
 
-/* ---- the native image: code range (call targets) and whole range (vtables) ---- */
+/* ---- native images: code ranges (call targets) and own range (vtables) ----
+ * DMC5 crash 2026-12-24: guest dispatched to a host address outside libmain.so
+ * (FATAL unknown guest 0x70730c4cf0 while playing). Callbacks/methods can live
+ * in any loaded .so (SDL, Vulkan driver, DXVK deps), not only our own image,
+ * so register every file-backed executable PT_LOAD range. Anonymous JIT arena
+ * mappings are not in dl_iterate_phdr, so compiled guest code is never
+ * mistaken for a native callback. */
 static uint64_t g_code_lo, g_code_hi, g_img_lo, g_img_hi;
+#define MAX_CODE_RANGES 256
+static struct { uint64_t lo, hi; } g_ranges[MAX_CODE_RANGES];
+static int g_nranges;
 static int phdr_cb(struct dl_phdr_info *info, size_t size, void *data)
 {
     (void)size;
@@ -41,21 +50,32 @@ static int phdr_cb(struct dl_phdr_info *info, size_t size, void *data)
         uint64_t a = info->dlpi_addr + p->p_vaddr, b = a + p->p_memsz;
         if (a < lo) lo = a;
         if (b > hi) hi = b;
-        if (p->p_flags & PF_X) { if (a < clo) clo = a; if (b > chi) chi = b; }
+        if (p->p_flags & PF_X) {
+            if (a < clo) clo = a;
+            if (b > chi) chi = b;
+            if (g_nranges < MAX_CODE_RANGES) {
+                g_ranges[g_nranges].lo = a;
+                g_ranges[g_nranges].hi = b;
+                g_nranges++;
+            }
+        }
     }
-    if (me >= clo && me < chi) { g_img_lo = lo; g_img_hi = hi; g_code_lo = clo; g_code_hi = chi; return 1; }
+    if (me >= clo && me < chi) { g_img_lo = lo; g_img_hi = hi; g_code_lo = clo; g_code_hi = chi; }
     return 0;
 }
 static void range_init(void)
 {
     dl_iterate_phdr(phdr_cb, (void *)(uintptr_t)&range_init);
     if (!g_code_hi) w64_fatal(NULL, "native_call: own image not found");
+    w64_log("[native] %d executable image ranges registered for guest dispatch", g_nranges);
 }
 int w64_native_code(uint64_t va)
 {
     if (!g_code_hi) range_init();
-    /* lifted guest code never shares addresses with the host image */
-    return va >= g_code_lo && va < g_code_hi;
+    /* lifted guest code never shares addresses with host images */
+    for (int i = 0; i < g_nranges; i++)
+        if (va >= g_ranges[i].lo && va < g_ranges[i].hi) return 1;
+    return 0;
 }
 int w64_native_image(uint64_t va) { if (!g_code_hi) range_init(); return va >= g_img_lo && va < g_img_hi; }
 

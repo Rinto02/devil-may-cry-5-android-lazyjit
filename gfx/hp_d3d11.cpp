@@ -731,7 +731,14 @@ extern "C" int32_t hp_native_present(int kind, void* self, uint64_t fn, uint32_t
     static struct timespec t0;
     if (n % 300 == 1) {
         struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
-        if (n > 1) w64_log("[dxgi] %.1f fps", 300.0 / ((t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9));
+        if (n > 1) {
+            extern "C" void w64_jit_stats(uint64_t*, uint64_t*) __attribute__((weak));
+            uint64_t compiled = 0, cached = 0;
+            if (w64_jit_stats) w64_jit_stats(&compiled, &cached);
+            w64_log("[perf] %.1f fps jit_cache_loaded=%llu jit_compiled_new=%llu presents=%lu",
+                    300.0 / ((t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9),
+                    (unsigned long long)cached, (unsigned long long)compiled, n);
+        }
         t0 = t;
     }
     return hr;
