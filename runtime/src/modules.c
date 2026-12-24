@@ -206,8 +206,24 @@ uint64_t w64_module_export(w64_module_t *m, const char *name)
 uint32_t w64_import_slot(const char *dll, const char *name);   /* core.c */
 __attribute__((weak)) uint64_t w64_data_import(const char *dll, const char *name) { (void)dll; (void)name; return 0; }
 
+/* Wire the user's steam_api64.dll presence safely: never map/execute the real
+ * Valve DLL (its DllMain crashed on device); host fake Steam interfaces serve
+ * exports, DLC scan reads the extracted folder. */
+static void steam_dll_probe(const char *gamedir)
+{
+    char path[1400];
+    snprintf(path, sizeof path, "%s/steam_api64.dll", gamedir);
+    struct stat st;
+    if (stat(path, &st) == 0)
+        w64_log("[steam-dll] mode=fake reason=real-dll-entry-not-executed path=%s size=%lld exports=host-shim",
+                path, (long long)st.st_size);
+    else
+        w64_log("[steam-dll] mode=fake reason=dll-missing path=%s exports=host-shim", path);
+}
+
 int w64_modules_init(const char *gamedir)
 {
+    steam_dll_probe(gamedir);
     for (int i = 0; i < w64_nmodspecs && i < W64_MAX_MODULES; i++) {
         w64_module_t *m = &g_mods[g_nmods];
         memset(m, 0, sizeof *m);
@@ -378,7 +394,7 @@ int w64_module_attach(w64_module_t *m)
     m->load_order = ++order;
     CPU *c = w64_cpu();
     tls_callbacks(c, m, 1);
-    if (m->is_dll && m->entry) {
+    if (m->is_dll && m->entry && strcasecmp(m->spec->name, "steam_api64")) {
         w64_log("[mod] DllMain %s (PROCESS_ATTACH)", m->spec->name);
         uint64_t r = w64_call(c, m->entry, 3, m->base, 1ull, 0ull);
         if (!(uint32_t)r) {

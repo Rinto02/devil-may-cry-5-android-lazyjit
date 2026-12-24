@@ -46,7 +46,7 @@ public class Re2Activity extends SDLActivity {
                     if (hudLastPresents >= 0 && now > hudLastTime) {
                         double dt = (now - hudLastTime) / 1e9;
                         double fps = (st[2] - hudLastPresents) / dt;
-                        hudView.setText(String.format(java.util.Locale.US, "%.0f FPS  %.1f ms", fps, fps > 0 ? 1000.0 / fps : 0));
+                        hudView.setText(String.format(java.util.Locale.US, "%.0f", fps));
                     }
                     hudLastPresents = st[2]; hudLastTime = now;
                 }
@@ -156,11 +156,11 @@ public class Re2Activity extends SDLActivity {
 
             /* FPS HUD, default on, top-left corner */
             hudView = new TextView(this);
-            hudView.setText("-- FPS");
+            hudView.setText("--");
             hudView.setTextColor(Color.argb(235, 120, 255, 140));
-            hudView.setTextSize(14);
-            hudView.setPadding(16, 8, 16, 8);
-            hudView.setBackgroundColor(Color.argb(120, 0, 0, 0));
+            hudView.setTextSize(12);
+            hudView.setPadding(4, 2, 4, 2);
+            hudView.setBackgroundColor(Color.TRANSPARENT);
             hudView.setClickable(false);
             hudView.setFocusable(false);
             RelativeLayout.LayoutParams hudLp = new RelativeLayout.LayoutParams(
@@ -169,7 +169,7 @@ public class Re2Activity extends SDLActivity {
             hudLp.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
             hudLp.setMargins(12, 12, 0, 0);
             mLayout.addView(hudView, hudLp);
-            Log.i("DevilMayCry5", "[hud] enabled fps overlay top-left");
+            Log.i("DevilMayCry5", "[hud] enabled simple fps number top-left");
             hudHandler.postDelayed(hudPoll, 500);
 
             /* Non-blocking first-boot JIT compilation indicator; hides automatically on first Vulkan Present */
