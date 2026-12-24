@@ -1,6 +1,7 @@
 package dev.rinto02.dmc5;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -67,10 +68,44 @@ public class PadView extends View {
     private long dragT0;
     private boolean dragMoved;
     private int held;
+    /* Custom layout editor state, persisted in SharedPreferences. */
+    private boolean editMode;
+    private int selected = -99;
+    private float opacity = 0.95f;
+    private final float[] defW = new float[16], defH = new float[16];
+    private float defStickR, defRsR;
+    private SharedPreferences prefs() {
+        return getContext().getSharedPreferences("dmc5re2jit", Context.MODE_PRIVATE);
+    }
+    public void setEditMode(boolean e) { editMode = e; invalidate(); }
+    public void resetLayout() {
+        SharedPreferences.Editor ed = prefs().edit();
+        for (String k : prefs().getAll().keySet()) if (k.startsWith("pad_")) ed.remove(k);
+        ed.apply(); opacity = 0.95f;
+        if (getWidth() > 0) onSizeChanged(getWidth(), getHeight(), 0, 0);
+        invalidate();
+    }
+    public void resizeSelected(float f) {
+        if (selected == -99 || getWidth() == 0) return;
+        String key = selected >= 0 ? "pad_s_" + selected : selected == -1 ? "pad_s_ls" : "pad_s_rs";
+        float sc = Math.max(0.5f, Math.min(2f, prefs().getFloat(key, 1f) * f));
+        prefs().edit().putFloat(key, sc).apply();
+        onSizeChanged(getWidth(), getHeight(), 0, 0); invalidate();
+    }
+    public void adjustOpacity(float d) {
+        opacity = Math.max(0.25f, Math.min(1f, opacity + d));
+        prefs().edit().putFloat("pad_opacity", opacity).apply(); invalidate();
+    }
+    private void savePos(String id, float cx, float cy) {
+        if (getWidth() == 0 || getHeight() == 0) return;
+        prefs().edit().putFloat("pad_x_" + id, cx / getWidth())
+                .putFloat("pad_y_" + id, cy / getHeight()).apply();
+    }
 
     public PadView(Context c) {
         super(c);
         /* Universal touch: always on, no pad option/toggle; hardware pad coexists. */
+        opacity = prefs().getFloat("pad_opacity", 0.95f);
         stroke.setStyle(Paint.Style.STROKE);
         text.setColor(Color.argb(235, 255, 255, 255));
         text.setTextAlign(Paint.Align.CENTER);
@@ -103,6 +138,23 @@ public class PadView extends View {
         /* START / SELECT top-centre, always reachable for menus/Tips. */
         btns[14].r.set(w * 0.420f, h * 0.045f, w * 0.495f, h * 0.130f);
         btns[15].r.set(w * 0.505f, h * 0.045f, w * 0.580f, h * 0.130f);
+        /* Capture defaults, then apply saved custom layout (Xbox dual-stick default). */
+        for (int i = 0; i < btns.length; i++) { defW[i] = btns[i].r.width(); defH[i] = btns[i].r.height(); }
+        defStickR = stickR; defRsR = rsR;
+        SharedPreferences pf = prefs();
+        for (int i = 0; i < btns.length; i++) {
+            float sc = pf.getFloat("pad_s_" + i, 1f);
+            float cx = pf.getFloat("pad_x_" + i, btns[i].r.centerX() / w) * w;
+            float cy = pf.getFloat("pad_y_" + i, btns[i].r.centerY() / h) * h;
+            btns[i].r.set(cx - defW[i] * sc / 2, cy - defH[i] * sc / 2,
+                          cx + defW[i] * sc / 2, cy + defH[i] * sc / 2);
+        }
+        stickR = defStickR * pf.getFloat("pad_s_ls", 1f);
+        stickCx = pf.getFloat("pad_x_ls", stickCx / w) * w;
+        stickCy = pf.getFloat("pad_y_ls", stickCy / h) * h;
+        rsR = defRsR * pf.getFloat("pad_s_rs", 1f);
+        rsCx = pf.getFloat("pad_x_rs", rsCx / w) * w;
+        rsCy = pf.getFloat("pad_y_rs", rsCy / h) * h;
     }
 
     private void place(int i, float cx, float cy, float r) {
@@ -110,6 +162,7 @@ public class PadView extends View {
     }
 
     @Override protected void onDraw(Canvas cv) {
+        setAlpha(opacity);
         float u = Math.min(getWidth(), getHeight()) / 12f;
         /* LS ring + knob. */
         float cx = stickCx, cy = stickCy, r = stickR;
@@ -145,6 +198,17 @@ public class PadView extends View {
         text.setTextSize(u * 0.30f);
         cv.drawText("RS", rkx, rky + text.getTextSize() / 3, text);
         for (Btn b : btns) drawBtn(cv, b, u);
+        if (editMode) {
+            text.setTextSize(u * 0.34f); text.setColor(Color.WHITE);
+            cv.drawText("LAYOUT EDITOR - drag buttons / joysticks", getWidth() / 2f, u * 0.75f, text);
+            if (selected != -99) {
+                RectF r = selected >= 0 ? btns[selected].r
+                        : selected == -1 ? new RectF(stickCx - stickR, stickCy - stickR, stickCx + stickR, stickCy + stickR)
+                        : new RectF(rsCx - rsR, rsCy - rsR, rsCx + rsR, rsCy + rsR);
+                stroke.setColor(Color.YELLOW); stroke.setStrokeWidth(4f);
+                cv.drawRect(r, stroke);
+            }
+        }
     }
 
     private void drawBtn(Canvas cv, Btn btn, float u) {
@@ -213,6 +277,24 @@ public class PadView extends View {
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         int a = e.getActionMasked(), idx = e.getActionIndex(), id = e.getPointerId(idx);
+        if (editMode) {
+            float x = e.getX(idx), y = e.getY(idx);
+            if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) {
+                int h = hit(x, y); selected = (h == -2 ? -99 : h);
+            } else if (a == MotionEvent.ACTION_MOVE && selected != -99) {
+                if (selected >= 0) {
+                    float hw = btns[selected].r.width() / 2, hh = btns[selected].r.height() / 2;
+                    btns[selected].r.set(x - hw, y - hh, x + hw, y + hh);
+                } else if (selected == -1) { stickCx = x; stickCy = y; }
+                else { rsCx = x; rsCy = y; }
+            } else if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_POINTER_UP) && selected != -99) {
+                if (selected >= 0) savePos("" + selected, btns[selected].r.centerX(), btns[selected].r.centerY());
+                else if (selected == -1) savePos("ls", stickCx, stickCy);
+                else savePos("rs", rsCx, rsCy);
+            }
+            invalidate();
+            return true;
+        }
         switch (a) {
         case MotionEvent.ACTION_DOWN:
         case MotionEvent.ACTION_POINTER_DOWN: {

@@ -532,6 +532,39 @@ public class Launcher extends Activity {
             }
         });
         optRows.addView(row("Delete Save", deleteSaveBtn));
+        Button layoutBtn = panelButton("Edit", () -> {
+            FrameLayout overlay = new FrameLayout(this);
+            overlay.setBackgroundColor(Color.argb(235, 4, 6, 12));
+            PadView pad = new PadView(this);
+            pad.setEditMode(true);
+            overlay.addView(pad, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            LinearLayout bar2 = new LinearLayout(this);
+            bar2.setOrientation(LinearLayout.HORIZONTAL);
+            bar2.setGravity(Gravity.CENTER);
+            String[] labels = { "Done", "Reset", "Size -", "Size +", "Opacity -", "Opacity +" };
+            for (String lb : labels) {
+                Button cb = panelButton(lb, () -> {});
+                cb.setLayoutParams(new LinearLayout.LayoutParams(dp(118), dp(42)));
+                cb.setOnClickListener(v -> {
+                    if (lb.equals("Done")) root.removeView(overlay);
+                    else if (lb.equals("Reset")) pad.resetLayout();
+                    else if (lb.equals("Size -")) pad.resizeSelected(0.9f);
+                    else if (lb.equals("Size +")) pad.resizeSelected(1.1f);
+                    else if (lb.equals("Opacity -")) pad.adjustOpacity(-0.1f);
+                    else pad.adjustOpacity(0.1f);
+                });
+                bar2.addView(cb);
+            }
+            FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            blp.bottomMargin = dp(10);
+            overlay.addView(bar2, blp);
+            root.addView(overlay, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        });
+        optRows.addView(row("Layout Editor", layoutBtn));
         ScrollView optScroll = new ScrollView(this);
         optScroll.addView(optRows);
         optionsPanel.addView(optScroll, new LinearLayout.LayoutParams(
