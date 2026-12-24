@@ -153,7 +153,11 @@ public class Launcher extends Activity {
 
     private void updateSettingButtons() {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        drvBtn.setText("< " + driverLabel(p) + " >");
+        VulkanDriverManager.CustomDriver cd0 = VulkanDriverManager.findSelected(this, p);
+        drvBtn.setText("< " + (cd0 != null ? cd0.name : driverLabel(p)) + " >");
+        drvBtn.setSingleLine(true);
+        drvBtn.setEllipsize(null);
+        drvBtn.setPadding(dp(6), 0, dp(6), 0);
         VulkanDriverManager.CustomDriver selCustom = VulkanDriverManager.findSelected(this, p);
         if (removeDrvRow != null) removeDrvRow.setVisibility(selCustom != null ? View.VISIBLE : View.GONE);
     }
@@ -407,9 +411,12 @@ public class Launcher extends Activity {
         t.setTextColor(Color.rgb(225, 244, 250));
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         t.setTypeface(Typeface.DEFAULT_BOLD);
-        r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        chip.setLayoutParams(new LinearLayout.LayoutParams(dp(150), dp(36)));
+        t.setSingleLine(true);
+        r.addView(t, new LinearLayout.LayoutParams(dp(118), ViewGroup.LayoutParams.WRAP_CONTENT));
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        chip.setSingleLine(true);
+        chip.setEllipsize(null);
+        chip.setLayoutParams(new LinearLayout.LayoutParams(0, dp(36), 1f));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
         lp.topMargin = dp(6);
@@ -424,7 +431,8 @@ public class Launcher extends Activity {
         f.setGravity(Gravity.CENTER_VERTICAL);
         f.setPadding(dp(4), dp(8), dp(4), 0);
         if (back != null) {
-            Button b = panelButton("\u2190 Back", back);
+            Button b = panelButton("\u2190 BACK", back);
+            b.setBackground(plate(true));
             b.setLayoutParams(new LinearLayout.LayoutParams(dp(110), dp(38)));
             f.addView(b);
         }
@@ -483,7 +491,8 @@ public class Launcher extends Activity {
         for (LinearLayout pn : new LinearLayout[] { optionsPanel, logsPanel, aboutPanel }) {
             GradientDrawable pbg = new GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
-                    new int[]{Color.argb(238, 8, 10, 18), Color.argb(228, 26, 8, 16), Color.argb(238, 5, 12, 20)});
+                    new int[]{Color.rgb(8, 10, 18), Color.rgb(26, 8, 16), Color.rgb(5, 12, 20)});
+            pbg.setCornerRadius(dp(14));
             pbg.setStroke(dp(2), Color.rgb(220, 45, 70));
             pn.setBackground(pbg);
         }

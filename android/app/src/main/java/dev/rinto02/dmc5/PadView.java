@@ -51,8 +51,8 @@ public class PadView extends View {
         new Btn("LT", "LOCK", LT, false, 0xFF7FD4E8),     // 5
         new Btn("RB", "DODGE", RB, false, 0xFFB8C4D4),    // 6
         new Btn("RT", "WEAPON", RT, false, 0xFF7FD4E8),   // 7
-        new Btn("RS", "", RS, true, 0xFFB8C4D4),          // 8
-        new Btn("LS", "", LS, true, 0xFF7FD4E8),          // 9 (stick click)
+        new Btn("R3", "", RS, true, 0xFFB8C4D4),          // 8 (right stick click)
+        new Btn("L3", "", LS, true, 0xFF7FD4E8),          // 9 (left stick click)
         new Btn("\u25B2", "", DPAD_UP, false, 0xFFB8C4D4),    // 10
         new Btn("\u25BC", "", DPAD_DOWN, false, 0xFFB8C4D4),  // 11
         new Btn("\u25C0", "", DPAD_LEFT, false, 0xFFB8C4D4),  // 12
@@ -106,6 +106,14 @@ public class PadView extends View {
         super(c);
         /* Universal touch: always on, no pad option/toggle; hardware pad coexists. */
         opacity = prefs().getFloat("pad_opacity", 0.95f);
+        /* v2 default spacing: drop stale saved positions once so the
+           no-overlap layout actually shows; editor re-saves after this. */
+        if (prefs().getInt("pad_layout_v", 1) < 2) {
+            SharedPreferences.Editor ed = prefs().edit();
+            for (String k : prefs().getAll().keySet())
+                if (k.startsWith("pad_x_") || k.startsWith("pad_y_") || k.startsWith("pad_s_")) ed.remove(k);
+            ed.putInt("pad_layout_v", 2).apply();
+        }
         stroke.setStyle(Paint.Style.STROKE);
         text.setColor(Color.argb(235, 255, 255, 255));
         text.setTextAlign(Paint.Align.CENTER);
@@ -114,30 +122,34 @@ public class PadView extends View {
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         /* LS bottom-left; D-pad directly above the joystick. */
-        stickR = h * 0.145f; stickCx = w * 0.125f; stickCy = h * 0.775f;
-        float dcx = stickCx, dcy = h * 0.405f, db = h * 0.038f, dd = h * 0.082f;
+        /* Spacing audited against the device screenshot: no circle, plate
+           or label may touch its neighbour at 16:9..21:9. */
+        stickR = h * 0.135f; stickCx = w * 0.120f; stickCy = h * 0.790f;
+        float dcx = stickCx, dcy = h * 0.465f, db = h * 0.034f, dd = h * 0.072f;
         place(10, dcx, dcy - dd, db); place(11, dcx, dcy + dd, db);
         place(12, dcx - dd, dcy, db); place(13, dcx + dd, dcy, db);
-        place(9, w * 0.245f, h * 0.900f, h * 0.040f);          // LS click
+        place(9, w * 0.235f, h * 0.875f, h * 0.036f);          // L3 click
 
-        /* RS camera joystick bottom-right-centre; A/B/X/Y diamond above it. */
-        rsR = h * 0.115f; rsCx = w * 0.675f; rsCy = h * 0.790f;
-        float fx = w * 0.870f, fy = h * 0.545f, fr = h * 0.060f, fd = h * 0.132f;
+        /* RS camera joystick bottom-right-centre; A/B/X/Y diamond above it,
+           sub-labels drawn inside the circles so they cannot overlap. */
+        rsR = h * 0.105f; rsCx = w * 0.660f; rsCy = h * 0.800f;
+        float fx = w * 0.875f, fy = h * 0.515f, fr = h * 0.052f, fd = h * 0.125f;
         place(0, fx, fy - fd, fr);                              // Y top
         place(1, fx - fd * 0.92f, fy, fr);                      // X left
         place(2, fx + fd * 0.92f, fy, fr);                      // B right
         place(3, fx, fy + fd, fr * 1.08f);                      // A bottom (OK)
-        place(8, w * 0.790f, h * 0.905f, h * 0.038f);           // RS click
+        place(8, w * 0.775f, h * 0.875f, h * 0.034f);           // R3 click
 
-        /* Shoulders: LT/LB top-left; RT/RB right edge below the HUD pill. */
-        btns[5].r.set(w * 0.020f, h * 0.045f, w * 0.125f, h * 0.135f); // LT
-        btns[4].r.set(w * 0.140f, h * 0.045f, w * 0.245f, h * 0.135f); // LB
-        btns[7].r.set(w * 0.875f, h * 0.165f, w * 0.980f, h * 0.255f); // RT
-        btns[6].r.set(w * 0.875f, h * 0.275f, w * 0.980f, h * 0.365f); // RB
+        /* Shoulders: LT/LB top-left; RT/RB right edge below the HUD pill,
+           clear of the Y button below them. */
+        btns[5].r.set(w * 0.018f, h * 0.040f, w * 0.118f, h * 0.140f); // LT
+        btns[4].r.set(w * 0.128f, h * 0.040f, w * 0.228f, h * 0.140f); // LB
+        btns[7].r.set(w * 0.880f, h * 0.155f, w * 0.980f, h * 0.235f); // RT
+        btns[6].r.set(w * 0.880f, h * 0.245f, w * 0.980f, h * 0.325f); // RB
 
         /* START / SELECT top-centre, always reachable for menus/Tips. */
-        btns[14].r.set(w * 0.420f, h * 0.045f, w * 0.495f, h * 0.130f);
-        btns[15].r.set(w * 0.505f, h * 0.045f, w * 0.580f, h * 0.130f);
+        btns[14].r.set(w * 0.415f, h * 0.040f, w * 0.490f, h * 0.125f);
+        btns[15].r.set(w * 0.500f, h * 0.040f, w * 0.575f, h * 0.125f);
         /* Capture defaults, then apply saved custom layout (Xbox dual-stick default). */
         for (int i = 0; i < btns.length; i++) { defW[i] = btns[i].r.width(); defH[i] = btns[i].r.height(); }
         defStickR = stickR; defRsR = rsR;
@@ -225,11 +237,11 @@ public class PadView extends View {
             cv.drawRoundRect(b, u * 0.16f, u * 0.16f, stroke);
             text.setTextSize(Math.min(b.height() * 0.42f, u * 0.34f));
             text.setColor(Color.argb(248, 240, 248, 252));
-            float ty = btn.sub.isEmpty() ? cy + text.getTextSize() / 3 : cy - u * 0.02f;
+            float ty = btn.sub.isEmpty() ? cy + text.getTextSize() / 3 : cy - u * 0.06f;
             cv.drawText(btn.label, cx, ty, text);
             if (!btn.sub.isEmpty()) {
                 text.setTextSize(u * 0.20f); text.setColor(Color.argb(220, 220, 235, 245));
-                cv.drawText(btn.sub, cx, cy + u * 0.30f, text);
+                cv.drawText(btn.sub, cx, cy + u * 0.27f, text);
             }
             return;
         }
@@ -249,14 +261,17 @@ public class PadView extends View {
         text.setTextSize(r * (btn.label.length() > 1 ? 0.55f : 0.85f));
         text.setColor(Color.argb(252, 242, 248, 252));
         text.setShadowLayer(u * 0.06f, 0, u * 0.03f, Color.BLACK);
-        cv.drawText(btn.label, cx, cy + text.getTextSize() / 3, text);
+        float ly = btn.sub.isEmpty() ? cy + text.getTextSize() / 3
+                                     : cy - r * 0.08f;
+        cv.drawText(btn.label, cx, ly, text);
         text.clearShadowLayer();
         if (!btn.sub.isEmpty()) {
-            text.setTextSize(u * 0.22f); text.setColor(Color.argb(235, 232, 242, 248));
+            /* Inside the circle: a label below the button overlaps the
+               next button in the diamond (device screenshot). */
+            text.setTextSize(Math.min(u * 0.17f, r * 0.34f));
+            text.setColor(Color.argb(235, 232, 242, 248));
             text.setShadowLayer(u * 0.05f, 0, u * 0.02f, Color.BLACK);
-            float sx = Math.max(text.measureText(btn.sub) / 2 + 4,
-                    Math.min(getWidth() - text.measureText(btn.sub) / 2 - 4, cx));
-            cv.drawText(btn.sub, sx, b.bottom + u * 0.34f, text);
+            cv.drawText(btn.sub, cx, cy + r * 0.62f, text);
             text.clearShadowLayer();
         }
     }
