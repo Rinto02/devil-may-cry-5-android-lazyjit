@@ -14,7 +14,11 @@ import android.os.Looper;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -296,6 +300,38 @@ public class Launcher extends Activity {
         }
     }
 
+    private Button menuButton(String desc, Runnable action) {
+        Button btn = new Button(this);
+        btn.setText("");
+        btn.setContentDescription(desc);
+        btn.setBackgroundColor(Color.TRANSPARENT);
+        btn.setOnClickListener(v -> action.run());
+        return btn;
+    }
+
+    private LinearLayout panel(String titleText) {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(14), dp(18), dp(14));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.argb(225, 10, 16, 22));
+        bg.setCornerRadius(dp(10));
+        bg.setStroke(dp(1), Color.rgb(70, 180, 200));
+        panel.setBackground(bg);
+        panel.setVisibility(View.GONE);
+        TextView t = new TextView(this);
+        t.setText(titleText);
+        t.setTextColor(Color.rgb(140, 225, 240));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        panel.addView(t);
+        return panel;
+    }
+
+    private void showPanel(LinearLayout target, LinearLayout... all) {
+        for (LinearLayout p : all) p.setVisibility(p == target && p.getVisibility() != View.VISIBLE ? View.VISIBLE : View.GONE);
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         if (!isTaskRoot() && Intent.ACTION_MAIN.equals(getIntent().getAction())
@@ -307,58 +343,21 @@ public class Launcher extends Activity {
         userDir(this).mkdirs();
         saveDir(this);
 
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(28), dp(22), dp(28), dp(22));
-        col.setBackgroundColor(Color.rgb(18, 14, 16));
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        ImageView bgImg = new ImageView(this);
+        bgImg.setImageResource(R.drawable.launcher_bg);
+        bgImg.setScaleType(ImageView.ScaleType.FIT_XY);
+        root.addView(bgImg, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        TextView title = new TextView(this);
-        title.setText(R.string.app_name);
-        title.setTextColor(Color.rgb(218, 56, 58));
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 32);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
-
-        status = new TextView(this);
-        status.setTextColor(Color.rgb(236, 232, 228));
-        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        status.setPadding(0, 0, 0, dp(8));
-        col.addView(status);
-
-        bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(1000);
-        bar.setVisibility(View.GONE);
-        col.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(14)));
-
-        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(8), 0, 0);
-        play = new Button(this);
-        play.setText(R.string.btn_play);
-        play.setOnClickListener(v -> startGame());
-        importBtn = new Button(this);
-        importBtn.setText(R.string.btn_import_folder);
-        importBtn.setOnClickListener(v -> pickFolder());
-        packBtn = new Button(this);
-        packBtn.setText(R.string.btn_import_pack);
-        packBtn.setOnClickListener(v -> pickPack());
-        cancelBtn = new Button(this);
-        cancelBtn.setText(R.string.btn_cancel);
-        cancelBtn.setVisibility(View.GONE);
-        cancelBtn.setOnClickListener(v -> { if (importer != null) importer.cancel(); });
-        row.addView(play, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.8f));
-        row.addView(importBtn, wp);
-        row.addView(packBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.2f));
-        row.addView(cancelBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        col.addView(row);
-
-        LinearLayout driverRow = new LinearLayout(this);
-        driverRow.setOrientation(LinearLayout.HORIZONTAL);
-        driverRow.setPadding(0, dp(8), 0, 0);
+        // OPTIONS panel: driver selection only + folder/pack import.
+        LinearLayout optionsPanel = panel(getString(R.string.menu_options));
         drvBtn = new Button(this);
         drvBtn.setOnClickListener(v -> cycleDriver());
+        optionsPanel.addView(drvBtn);
+        LinearLayout drvRow = new LinearLayout(this);
+        drvRow.setOrientation(LinearLayout.HORIZONTAL);
         importDrvBtn = new Button(this);
         importDrvBtn.setText(R.string.btn_import_driver);
         importDrvBtn.setOnClickListener(v -> pickDriver());
@@ -374,27 +373,110 @@ public class Launcher extends Activity {
                 status.setText(R.string.drv_removed);
             }
         });
-        driverRow.addView(drvBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.3f));
-        driverRow.addView(importDrvBtn, wp);
-        driverRow.addView(removeDrvBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        col.addView(driverRow);
-        updateSettingButtons();
+        drvRow.addView(importDrvBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        drvRow.addView(removeDrvBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        optionsPanel.addView(drvRow);
+        importBtn = new Button(this);
+        importBtn.setText(R.string.btn_import_folder);
+        importBtn.setOnClickListener(v -> pickFolder());
+        optionsPanel.addView(importBtn);
+        packBtn = new Button(this);
+        packBtn.setText(R.string.btn_import_pack);
+        packBtn.setOnClickListener(v -> pickPack());
+        optionsPanel.addView(packBtn);
+        cancelBtn = new Button(this);
+        cancelBtn.setText(R.string.btn_cancel);
+        cancelBtn.setVisibility(View.GONE);
+        cancelBtn.setOnClickListener(v -> { if (importer != null) importer.cancel(); });
+        optionsPanel.addView(cancelBtn);
 
-        LinearLayout toolsRow = new LinearLayout(this);
-        toolsRow.setOrientation(LinearLayout.HORIZONTAL);
-        toolsRow.setPadding(0, dp(6), 0, 0);
+        // LOGS panel: view tail + export.
+        LinearLayout logsPanel = panel(getString(R.string.menu_logs));
+        TextView logView = new TextView(this);
+        logView.setTextColor(Color.rgb(220, 235, 240));
+        logView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        logView.setTypeface(Typeface.MONOSPACE);
+        ScrollView logScroll = new ScrollView(this);
+        logScroll.addView(logView);
+        logsPanel.addView(logScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(150)));
         exportLogBtn = new Button(this);
         exportLogBtn.setText(R.string.btn_export_log);
         exportLogBtn.setOnClickListener(v -> exportRuntimeLog());
-        toolsRow.addView(exportLogBtn, wp);
-        col.addView(toolsRow);
+        logsPanel.addView(exportLogBtn);
 
-        ScrollView sv = new ScrollView(this);
-        sv.setFillViewport(true);
-        sv.setBackgroundColor(Color.rgb(18, 14, 16));
-        sv.addView(col);
-        setContentView(sv);
+        // ABOUT panel.
+        LinearLayout aboutPanel = panel(getString(R.string.menu_about));
+        TextView about = new TextView(this);
+        about.setText(getString(R.string.about_text, BuildConfig.VERSION_NAME));
+        about.setTextColor(Color.rgb(236, 232, 228));
+        about.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        aboutPanel.addView(about);
+
+        // Clickable menu buttons exactly over the artwork buttons.
+        play = menuButton(getString(R.string.menu_start), () -> {
+            if (GameImporter.installed(gameDir(this))) startGame();
+            else showPanel(optionsPanel, optionsPanel, logsPanel, aboutPanel);
+        });
+        Button optionsBtn = menuButton(getString(R.string.menu_options),
+                () -> showPanel(optionsPanel, optionsPanel, logsPanel, aboutPanel));
+        Button logsBtn = menuButton(getString(R.string.menu_logs), () -> {
+            StringBuilder sb = new StringBuilder();
+            appendTailFiltered(sb, new File(userDir(this), "runtime.log"), 64L * 1024L, "log");
+            logView.setText(sb.toString());
+            showPanel(logsPanel, optionsPanel, logsPanel, aboutPanel);
+        });
+        Button aboutBtn = menuButton(getString(R.string.menu_about),
+                () -> showPanel(aboutPanel, optionsPanel, logsPanel, aboutPanel));
+        root.addView(play);
+        root.addView(optionsBtn);
+        root.addView(logsBtn);
+        root.addView(aboutBtn);
+
+        status = new TextView(this);
+        status.setTextColor(Color.WHITE);
+        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        status.setShadowLayer(4f, 0f, 1f, Color.BLACK);
+        FrameLayout.LayoutParams statusLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        statusLp.bottomMargin = dp(6);
+        root.addView(status, statusLp);
+
+        bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(1000);
+        bar.setVisibility(View.GONE);
+        FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(8), Gravity.BOTTOM);
+        root.addView(bar, barLp);
+
+        for (LinearLayout p : new LinearLayout[] { optionsPanel, logsPanel, aboutPanel }) {
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(380),
+                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+            root.addView(p, lp);
+        }
+
+        // Position menu hit-areas as fractions of the artwork (854x426).
+        root.addOnLayoutChangeListener((v, l, t, r, bot, ol, ot, orr, obot) -> {
+            int w = r - l, h = bot - t;
+            if (w <= 0 || h <= 0) return;
+            Button[] btns = { play, optionsBtn, logsBtn, aboutBtn };
+            float[] tops = { 0.395f, 0.508f, 0.621f, 0.734f };
+            for (int i = 0; i < btns.length; i++) {
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        (int) (w * 0.270f), (int) (h * 0.088f));
+                lp.leftMargin = (int) (w * 0.042f);
+                lp.topMargin = (int) (h * tops[i]);
+                btns[i].setLayoutParams(lp);
+            }
+        });
+
+        setContentView(root);
+        updateSettingButtons();
         refresh();
+        if (!GameImporter.installed(gameDir(this))) {
+            optionsPanel.setVisibility(View.VISIBLE);
+        }
         if (getIntent().getBooleanExtra("autostart", false) && GameImporter.installed(gameDir(this))) {
             startGame();
         }
@@ -413,7 +495,7 @@ public class Launcher extends Activity {
         packSearch.add(GameImporter.HUB_FALLBACK);
         File pack = ok ? null : GameImporter.findPack(packSearch);
         if (pack != null && importer == null) { unpack(pack, pack::delete); return; }
-        play.setEnabled(ok);
+        play.setEnabled(true);
         if (ok) {
             status.setText(R.string.status_data_found);
         } else {
@@ -422,7 +504,7 @@ public class Launcher extends Activity {
     }
 
     private void setBusy(boolean busy) {
-        play.setEnabled(!busy && GameImporter.installed(gameDir(this)));
+        play.setEnabled(!busy);
         importBtn.setEnabled(!busy);
         packBtn.setEnabled(!busy);
         cancelBtn.setVisibility(busy ? View.VISIBLE : View.GONE);
@@ -457,7 +539,7 @@ public class Launcher extends Activity {
                 setBusy(false);
                 refresh();
                 boolean ok = GameImporter.installed(gameDir(this));
-                play.setEnabled(ok);
+                play.setEnabled(true);
                 status.setText(ok ? getString(R.string.status_ready_to_play, res.message) : res.message);
             });
         }, "unpack").start();

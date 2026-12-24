@@ -50,4 +50,9 @@
     <string name="boot_jit_init">Loading game &amp; JIT cache (first launch takes 1–3 min)…</string>
     <string name="boot_jit_cached">Loaded %1$d cached functions — initializing Vulkan…</string>
     <string name="boot_jit_compiling">Compiling JIT: %1$d new (%2$d cached) — please wait…</string>
+    <string name="menu_start">START</string>
+    <string name="menu_options">OPTIONS</string>
+    <string name="menu_logs">LOGS</string>
+    <string name="menu_about">ABOUT</string>
+    <string name="about_text">Devil May Cry 5 — Android Port v%1$s\nImport your own Devil May Cry 5 PC folder to play.\nRuntime credit: Snap888 (MIT).</string>
 </resources>
