@@ -401,19 +401,18 @@ public class Launcher extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(12), dp(16), dp(10));
         TextView t = new TextView(this);
-        t.setText(titleText);
+        t.setText("\u2766  " + titleText.toUpperCase(Locale.US));
         t.setTextColor(Color.WHITE);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
-        t.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
-        t.setLetterSpacing(0.04f);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setLetterSpacing(0.18f);
         panel.addView(t);
-        TextView sub = new TextView(this);
-        sub.setText("ANDROID PORT");
-        sub.setTextColor(Color.rgb(110, 225, 245));
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        sub.setTypeface(Typeface.DEFAULT_BOLD);
-        sub.setLetterSpacing(0.22f);
-        panel.addView(sub);
+        View divider = new View(this);
+        divider.setBackgroundColor(Color.argb(200, 220, 45, 70));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        dlp.topMargin = dp(8); dlp.bottomMargin = dp(6);
+        panel.addView(divider, dlp);
         return panel;
     }
 
@@ -424,14 +423,15 @@ public class Launcher extends Activity {
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(dp(14), dp(2), dp(8), dp(2));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(150, 10, 24, 38));
-        bg.setCornerRadius(dp(8));
-        bg.setStroke(dp(1), Color.argb(190, 90, 205, 230));
+        bg.setColor(Color.argb(170, 6, 8, 14));
+        bg.setCornerRadius(dp(3));
+        bg.setStroke(dp(1), Color.argb(140, 0, 200, 220));
         r.setBackground(bg);
         TextView t = new TextView(this);
-        t.setText(label);
+        t.setText(label.toUpperCase(Locale.US));
         t.setTextColor(Color.rgb(225, 244, 250));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        t.setLetterSpacing(0.08f);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setSingleLine(true);
         r.addView(t, new LinearLayout.LayoutParams(dp(118), ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -513,9 +513,9 @@ public class Launcher extends Activity {
         for (LinearLayout pn : new LinearLayout[] { optionsPanel, logsPanel, aboutPanel }) {
             GradientDrawable pbg = new GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
-                    new int[]{Color.rgb(8, 10, 18), Color.rgb(26, 8, 16), Color.rgb(5, 12, 20)});
-            pbg.setCornerRadius(dp(14));
-            pbg.setStroke(dp(2), Color.rgb(220, 45, 70));
+                    new int[]{Color.argb(242,4,5,10), Color.argb(242,18,6,12), Color.argb(242,4,8,14)});
+            pbg.setCornerRadius(dp(4));
+            pbg.setStroke(dp(1), Color.rgb(220, 45, 70));
             pn.setBackground(pbg);
         }
         Runnable toMain = () -> showPanel(mainPanel, allPanels);
@@ -613,14 +613,14 @@ public class Launcher extends Activity {
 
         /* LOGS inside left panel. */
         TextView logView = new TextView(this);
-        logView.setTextColor(Color.rgb(220, 235, 240));
+        logView.setTextColor(Color.rgb(160, 230, 245));
         logView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         logView.setTypeface(Typeface.MONOSPACE);
         ScrollView logScroll = new ScrollView(this);
         logScroll.addView(logView);
         logsPanel.addView(logScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        exportLogBtn = panelButton("Export", () -> exportRuntimeLog());
+        exportLogBtn = panelButton("Export Logs", () -> exportRuntimeLog());
         logsPanel.addView(row(getString(R.string.btn_export_log), exportLogBtn));
         logsPanel.addView(footer(toMain));
 
@@ -630,6 +630,8 @@ public class Launcher extends Activity {
         about.setTextColor(Color.rgb(236, 232, 228));
         about.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         about.setPadding(0, dp(14), 0, 0);
+        about.setGravity(Gravity.CENTER_HORIZONTAL);
+        about.setLineSpacing(dp(6), 1f);
         aboutPanel.addView(about, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         aboutPanel.addView(footer(toMain));
