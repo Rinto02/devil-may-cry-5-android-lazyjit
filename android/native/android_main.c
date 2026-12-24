@@ -21,7 +21,7 @@ int hp_wsi_has_window(void);
 void hp_wsi_set_screen(uint32_t w, uint32_t h);
 void hp_wsi_pause(int paused, int wait_ms);
 void hp_dxvk_save_pipeline_cache(void) __attribute__((weak));
-void re2LoadCustomVulkanDriver(const char *tempDir);
+int re2LoadCustomVulkanDriver(const char *tempDir);
 const char *re2GetVulkanDriverSummary(void);
 const char *re2GetDetectedGpu(void);
 void w64_user32_set_screen(int w, int h);
@@ -542,7 +542,12 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
 
     /* Load selected Vulkan driver (Auto Adreno-6xx Turnip / System / Custom user .zip/.so) BEFORE DXVK init. */
     const char *vk_tmp = getenv("RE2_VK_TEMP_DIR");
-    re2LoadCustomVulkanDriver(vk_tmp ? vk_tmp : w64_userdir);
+    if (re2LoadCustomVulkanDriver(vk_tmp ? vk_tmp : w64_userdir)) {
+        w64_log("[diag] GPU: %s", re2GetDetectedGpu());
+        w64_log("[diag] %s", re2GetVulkanDriverSummary());
+        w64_log("[diag] selected driver failed; not silently falling back. Change driver in launcher and Play again.");
+        return 1;
+    }
 
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) { w64_log("[android] SDL_Init: %s", SDL_GetError()); return 1; }

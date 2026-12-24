@@ -36,7 +36,7 @@ static void setSummary(const char* fmt, const char* a, const char* b = "", const
 }
 
 #ifdef RE2_ADRENOTOOLS
-static bool probeVulkanDriverHasAdapter(void* gipaRaw, std::string* outName = nullptr) {
+static bool probeVulkanDriverHasAdapter(void* gipaRaw, std::string* outName = nullptr, uint32_t* outDrvVer = nullptr, uint32_t* outApiVer = nullptr) {
     auto gipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(gipaRaw);
     if (!gipa) return false;
     auto createInst = reinterpret_cast<PFN_vkCreateInstance>(gipa(VK_NULL_HANDLE, "vkCreateInstance"));
@@ -61,6 +61,8 @@ static bool probeVulkanDriverHasAdapter(void* gipaRaw, std::string* outName = nu
             VkPhysicalDeviceProperties props{};
             getProps(dev, &props);
             *outName = props.deviceName;
+            if (outDrvVer) *outDrvVer = props.driverVersion;
+            if (outApiVer) *outApiVer = props.apiVersion;
         }
     }
     if (destroyInst) destroyInst(inst, nullptr);
@@ -136,7 +138,7 @@ static bool isTurnipAutoGpu(const std::string& raw, uint32_t vendorId, uint32_t 
 }
 #endif
 
-extern "C" void re2LoadCustomVulkanDriver(const char* tempDir) {
+extern "C" int re2LoadCustomVulkanDriver(const char* tempDir) {
 #ifdef RE2_ADRENOTOOLS
     uint32_t vendorId = 0, sysApiVersion = 0;
     std::string detectedGpu = readKgslModel();
@@ -145,32 +147,40 @@ extern "C" void re2LoadCustomVulkanDriver(const char* tempDir) {
     if (!detectedGpu.empty()) std::snprintf(g_vk_gpu, sizeof(g_vk_gpu), "%s", detectedGpu.c_str());
 
     Dl_info dli{};
-    if (!dladdr(reinterpret_cast<const void*>(&re2LoadCustomVulkanDriver), &dli) || !dli.dli_fname) return;
+    if (!dladdr(reinterpret_cast<const void*>(&re2LoadCustomVulkanDriver), &dli) || !dli.dli_fname) return 0;
     std::string hooks(dli.dli_fname);
     auto slash = hooks.rfind('/');
-    if (slash == std::string::npos) return;
+    if (slash == std::string::npos) return 0;
     hooks.resize(slash + 1);
 
     std::string drvDir, drvLib;
     const char* extDir = std::getenv("RE2_VK_DRIVER_DIR");
     const char* extLib = std::getenv("RE2_VK_DRIVER_LIB");
     const char* extName = std::getenv("RE2_VK_DRIVER_NAME");
-    bool isCustom = (extDir && *extDir && extLib && *extLib);
+    const char* modeEnv = std::getenv("RE2_VK_DRIVER");
+    /* Mode gates custom: stale DIR/LIB env from an earlier Custom launch in the
+     * same process must not override a later Auto/Turnip/System selection. */
+    bool isCustom = (modeEnv && std::strcmp(modeEnv, "custom") == 0 && extDir && *extDir && extLib && *extLib);
+    bool explicitDriver = isCustom || (modeEnv && std::strcmp(modeEnv, "turnip") == 0);
 
     if (isCustom) {
         drvDir = extDir;
         drvLib = extLib;
     } else {
-        const char* mode = std::getenv("RE2_VK_DRIVER");
+        const char* mode = modeEnv;
         if (!mode || !*mode) mode = "auto";
         if (std::strcmp(mode, "system") == 0) {
             setSummary("Vulkan driver: System (manual, gpu='%s')", detectedGpu.c_str());
-            return;
+            return 0;
         }
         std::string bundled = hooks + "libvulkan_turnip.so";
         if (access(bundled.c_str(), R_OK) != 0) {
+            if (explicitDriver) {
+                setSummary("Vulkan driver: FAILED Turnip selected but bundled libvulkan_turnip.so missing (gpu='%s')", detectedGpu.c_str());
+                return 1;
+            }
             setSummary("Vulkan driver: System (no bundled Turnip, gpu='%s')", detectedGpu.c_str());
-            return;
+            return 0;
         }
         if (std::strcmp(mode, "turnip") == 0) {
             drvDir = hooks;
@@ -178,7 +188,7 @@ extern "C" void re2LoadCustomVulkanDriver(const char* tempDir) {
         } else {
             if (!isTurnipAutoGpu(detectedGpu, vendorId, sysApiVersion)) {
                 setSummary("Vulkan driver: System (auto, gpu='%s')", detectedGpu.c_str());
-                return;
+                return 0;
             }
             drvDir = hooks;
             drvLib = "libvulkan_turnip.so";
@@ -194,35 +204,60 @@ extern "C" void re2LoadCustomVulkanDriver(const char* tempDir) {
     }
     if (h) {
         void* fn = dlsym(h, "vkGetInstanceProcAddr");
-        std::string devName;
-        if (fn && probeVulkanDriverHasAdapter(fn, &devName)) {
+        std::string devName; uint32_t drvVer = 0, apiVer = 0;
+        if (fn && probeVulkanDriverHasAdapter(fn, &devName, &drvVer, &apiVer)) {
             std::string devLower;
             for (char c : devName) devLower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
             if (!isCustom && devLower.find("turnip") == std::string::npos) {
                 dlclose(h);
+                if (explicitDriver) {
+                    setSummary("Vulkan driver: FAILED Turnip selected but hook loaded '%s' (gpu='%s')",
+                        devName.empty() ? drvLib.c_str() : devName.c_str(), detectedGpu.c_str());
+                    return 1;
+                }
                 setSummary("Vulkan driver: System fallback (Turnip hook fell back to '%s', gpu='%s')",
                     devName.empty() ? drvLib.c_str() : devName.c_str(), detectedGpu.c_str());
-                return;
+                return 0;
             }
             dxvkAndroidSetInstanceProcAddr(fn);
             if (isCustom) {
                 std::string full = drvDir + drvLib;
+                char ver[96];
+                std::snprintf(ver, sizeof(ver), "%s drvVer=0x%x vk=%u.%u.%u",
+                    full.c_str(), drvVer, VK_VERSION_MAJOR(apiVer), VK_VERSION_MINOR(apiVer), VK_VERSION_PATCH(apiVer));
                 setSummary("Vulkan driver: Custom '%s' (%s, gpu='%s')",
-                    (extName && *extName) ? extName : drvLib.c_str(),
-                    full.c_str(), detectedGpu.c_str());
+                    (extName && *extName) ? extName : drvLib.c_str(), ver, detectedGpu.c_str());
             } else {
-                setSummary("Vulkan driver: Mesa Turnip ('%s', gpu='%s')",
-                    devName.empty() ? drvLib.c_str() : devName.c_str(), detectedGpu.c_str());
+                char ver[128];
+                std::snprintf(ver, sizeof(ver), "%s drvVer=0x%x vk=%u.%u.%u",
+                    devName.empty() ? drvLib.c_str() : devName.c_str(), drvVer,
+                    VK_VERSION_MAJOR(apiVer), VK_VERSION_MINOR(apiVer), VK_VERSION_PATCH(apiVer));
+                setSummary("Vulkan driver: Mesa Turnip bundled v26.0.0-R8 ('%s', gpu='%s')", ver, detectedGpu.c_str());
             }
         } else {
             dlclose(h);
+            if (explicitDriver) {
+                setSummary("Vulkan driver: FAILED %s selected but 0 adapters (incompatible with gpu='%s')", drvLib.c_str(), detectedGpu.c_str());
+                return 1;
+            }
             setSummary("Vulkan driver: System fallback (0 adapters for %s, gpu='%s')", drvLib.c_str(), detectedGpu.c_str());
         }
     } else {
+        if (explicitDriver) {
+            setSummary("Vulkan driver: FAILED %s selected but adrenotools load failed (gpu='%s')", drvLib.c_str(), detectedGpu.c_str());
+            return 1;
+        }
         setSummary("Vulkan driver: System fallback (adrenotools failed for %s, gpu='%s')", drvLib.c_str(), detectedGpu.c_str());
     }
+    return 0;
 #else
     (void)tempDir;
+    const char* mode = std::getenv("RE2_VK_DRIVER");
+    if (mode && (std::strcmp(mode, "turnip") == 0 || std::strcmp(mode, "custom") == 0)) {
+        setSummary("Vulkan driver: FAILED %s selected but libadrenotools disabled", mode);
+        return 1;
+    }
     setSummary("Vulkan driver: System (libadrenotools disabled)", "");
+    return 0;
 #endif
 }

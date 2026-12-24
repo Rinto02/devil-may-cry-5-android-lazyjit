@@ -10,7 +10,7 @@
     <string name="btn_export_log">Log exportieren</string>
     <string name="setting_driver">Treiber: %1$s</string>
     <string name="drv_auto">Auto</string>
-    <string name="drv_turnip">Turnip</string>
+    <string name="drv_turnip">Turnip v26.0.0-R8</string>
     <string name="drv_system">System</string>
     <string name="drv_custom">Benutzerdefiniert: %1$s</string>
     <string name="drv_imported">Vulkan-Treiber importiert: %1$s</string>

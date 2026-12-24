@@ -202,7 +202,11 @@ public class Re2Activity extends SDLActivity {
             nativeSetenv("RE2_VK_DRIVER_LIB", in.getStringExtra("vk_lib"));
             nativeSetenv("RE2_VK_DRIVER_NAME", in.getStringExtra("vk_name"));
         } else if (vkMode != null) {
-            nativeSetenv("RE2_VK_DRIVER", vkMode);
+            /* Clear stale custom env from an earlier launch in this process. */
+            nativeSetenv("RE2_VK_DRIVER_DIR", "");
+            nativeSetenv("RE2_VK_DRIVER_LIB", "");
+            nativeSetenv("RE2_VK_DRIVER_NAME", "");
+            nativeSetenv("RE2_VK_DRIVER", vkMode.startsWith("custom:") ? "auto" : vkMode);
         } else {
             VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, prefs);
             if (cd != null) {
