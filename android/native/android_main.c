@@ -448,7 +448,7 @@ static void seed_dmc5_config(const char *userdir, int sw, int sh, int fps_cap, c
     const char *fsr_env = getenv("HP_DMC5_FSR");
     int fsr_ovr = (fsr_env && *fsr_env) ? atoi(fsr_env) : -1;
     char want_sig[128], have_sig[128] = "";
-    snprintf(want_sig, sizeof want_sig, "%s:%d:%dx%d:r%d:m%d:f%d\n",
+    snprintf(want_sig, sizeof want_sig, "v2:%s:%d:%dx%d:r%d:m%d:f%d\n",
              preset ? preset : "low", fps_cap, sw, sh, low_ram, rmethod, fsr_ovr);
     FILE *mf = fopen(mp, "rb");
     if (mf) {

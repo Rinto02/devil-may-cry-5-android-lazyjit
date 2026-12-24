@@ -376,20 +376,17 @@ public class Dmc5Activity extends SDLActivity {
             }
         }
 
-        /* Internal render resolution scaling (preserving exact device aspect ratio) */
+        /* Exact 16:9 render resolution: device-aspect sizes (1600x740) made the
+           game's PCResolution index point at 1920x1080, so swapchain and surface
+           mismatched and the screen stayed black while presents ran. */
         String resMode = (in != null && in.hasExtra("res_mode")) ? in.getStringExtra("res_mode") : prefs.getString("res_mode", "720");
         if (!"native".equals(resMode)) {
-            int maxW = "540".equals(resMode) ? 960 : "900".equals(resMode) ? 1600 : "1080".equals(resMode) ? 1920 : 1280;
-            DisplayMetrics dm = new DisplayMetrics();
-            getWindowManager().getDefaultDisplay().getRealMetrics(dm);
-            int w = Math.max(dm.widthPixels, dm.heightPixels), h = Math.min(dm.widthPixels, dm.heightPixels);
-            if (w > maxW) {
-                int sw = maxW, sh = Math.round((float) h * maxW / w / 4f) * 4;
-                Log.i("DevilMayCry5", "render surface " + sw + "x" + sh + " (display " + w + "x" + h + ")");
-                mSurface.setLayoutParams(new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                mSurface.getHolder().setFixedSize(sw, sh);
-                nativeSetenv("W64_RENDER_SIZE", sw + "x" + sh);
-            }
+            int sw = "540".equals(resMode) ? 960 : "900".equals(resMode) ? 1600 : "1080".equals(resMode) ? 1920 : 1280;
+            int sh = sw * 9 / 16;
+            Log.i("DevilMayCry5", "[render] exact surface " + sw + "x" + sh + " res_mode=" + resMode);
+            mSurface.setLayoutParams(new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            mSurface.getHolder().setFixedSize(sw, sh);
+            nativeSetenv("W64_RENDER_SIZE", sw + "x" + sh);
         }
     }
 
