@@ -638,26 +638,12 @@ static void pace_frame_if_capped() {
         return;
     }
     if (now < next_ns) {
-        if (cap <= 30) {
-            /* Zero-spin sleep at 30 FPS: avoids waking CPU cores into max-clock busy loops. */
-            struct timespec ts;
-            ts.tv_sec = (time_t)(next_ns / 1000000000ull);
-            ts.tv_nsec = (long)(next_ns % 1000000000ull);
-            clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, nullptr);
-        } else {
-            if (next_ns - now > 250000ull) {
-                uint64_t wake = next_ns - 150000ull;
-                struct timespec ts;
-                ts.tv_sec = (time_t)(wake / 1000000000ull);
-                ts.tv_nsec = (long)(wake % 1000000000ull);
-                clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, nullptr);
-            }
-            while ((now = mono_ns()) < next_ns) {
-#if defined(__aarch64__)
-                __asm__ __volatile__("yield" ::: "memory");
-#endif
-            }
-        }
+        /* Zero-spin sleep at every cap: busy-yield pacing burned a CPU core and
+         * kept clocks/GPU queue hot without adding frames. */
+        struct timespec ts;
+        ts.tv_sec = (time_t)(next_ns / 1000000000ull);
+        ts.tv_nsec = (long)(next_ns % 1000000000ull);
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, nullptr);
     }
     next_ns += period_ns;
 }
@@ -735,8 +721,8 @@ extern "C" int32_t hp_native_present(int kind, void* self, uint64_t fn, uint32_t
             extern void w64_jit_stats(uint64_t*, uint64_t*) __attribute__((weak));
             uint64_t compiled = 0, cached = 0;
             if (w64_jit_stats) w64_jit_stats(&compiled, &cached);
-            w64_log("[perf] %.1f fps jit_cache_loaded=%llu jit_compiled_new=%llu presents=%lu",
-                    300.0 / ((t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9),
+            w64_log("[perf] %.1f fps frametime=%.1fms jit_cache_loaded=%llu jit_compiled_new=%llu presents=%lu",
+                    300.0 / ((t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9), 1000.0 * ((t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9) / 300.0,
                     (unsigned long long)cached, (unsigned long long)compiled, n);
         }
         t0 = t;
