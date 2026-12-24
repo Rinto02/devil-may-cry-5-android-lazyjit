@@ -17,6 +17,8 @@
 #include <dlfcn.h>
 #include <link.h>
 #include <pthread.h>
+#include <stdatomic.h>
+#include <time.h>
 
 int hp_native_classify(void *self, uint64_t fn);                       /* gfx/hp_d3d11.cpp */
 int32_t hp_native_desc_call(int kind, void *self, uint64_t fn, void *out);
@@ -36,7 +38,8 @@ enum { NK_UNKNOWN = 0, NK_GENERIC, NK_CLEAR_DSV, NK_SET_MINLOD, NK_GET_MINLOD, N
  * mappings are not in dl_iterate_phdr, so compiled guest code is never
  * mistaken for a native callback. */
 static uint64_t g_code_lo, g_code_hi, g_img_lo, g_img_hi;
-#define MAX_CODE_RANGES 256
+#define MAX_CODE_RANGES 8192
+static int g_ranges_dropped;
 static struct { uint64_t lo, hi; } g_ranges[MAX_CODE_RANGES];
 static int g_nranges;
 static int phdr_cb(struct dl_phdr_info *info, size_t size, void *data)
@@ -57,24 +60,68 @@ static int phdr_cb(struct dl_phdr_info *info, size_t size, void *data)
                 g_ranges[g_nranges].lo = a;
                 g_ranges[g_nranges].hi = b;
                 g_nranges++;
-            }
+            } else g_ranges_dropped++;
         }
     }
     if (me >= clo && me < chi) { g_img_lo = lo; g_img_hi = hi; g_code_lo = clo; g_code_hi = chi; }
     return 0;
 }
+static pthread_mutex_t g_range_mu = PTHREAD_MUTEX_INITIALIZER;
+static _Atomic unsigned g_range_gen; /* seqlock: odd while rescanning */
+static void range_scan_locked(void)
+{
+    atomic_fetch_add(&g_range_gen, 1);
+    g_nranges = 0; g_ranges_dropped = 0;
+    dl_iterate_phdr(phdr_cb, (void *)(uintptr_t)&range_scan_locked);
+    /* Own image first-class, always: v0.1.1 regression — the 256-range cap was
+     * hit before libmain's range was reached, so the first COM call after
+     * D3D11CreateDevice (QueryInterface wrapper in our image) dispatched
+     * unknown, safe-returned 0, and the caller dereferenced null. */
+    if (g_code_hi && g_nranges < MAX_CODE_RANGES) {
+        g_ranges[g_nranges].lo = g_code_lo;
+        g_ranges[g_nranges].hi = g_code_hi;
+        g_nranges++;
+    }
+    atomic_fetch_add(&g_range_gen, 1);
+}
 static void range_init(void)
 {
-    dl_iterate_phdr(phdr_cb, (void *)(uintptr_t)&range_init);
+    pthread_mutex_lock(&g_range_mu);
+    range_scan_locked();
+    pthread_mutex_unlock(&g_range_mu);
     if (!g_code_hi) w64_fatal(NULL, "native_call: own image not found");
-    w64_log("[native] %d executable image ranges registered for guest dispatch", g_nranges);
+    w64_log("[native] %d executable image ranges registered for guest dispatch (dropped %d)",
+            g_nranges, g_ranges_dropped);
 }
 int w64_native_code(uint64_t va)
 {
     if (!g_code_hi) range_init();
-    /* lifted guest code never shares addresses with host images */
-    for (int i = 0; i < g_nranges; i++)
-        if (va >= g_ranges[i].lo && va < g_ranges[i].hi) return 1;
+    if (va >= g_code_lo && va < g_code_hi) return 1; /* own image, hot path */
+    for (;;) {
+        unsigned gen = atomic_load(&g_range_gen);
+        if (gen & 1) continue;
+        int found = 0, n = g_nranges;
+        for (int i = 0; i < n; i++)
+            if (va >= g_ranges[i].lo && va < g_ranges[i].hi) { found = 1; break; }
+        if (atomic_load(&g_range_gen) == gen) { if (found) return 1; break; }
+    }
+    /* Host-looking miss: a library may have been dlopen'd after range_init
+     * (Vulkan driver, DXVK deps). Rescan at most once a second. Guest image
+     * addresses (0x14...) never trigger this. */
+    if (va >= 0x6000000000ull) {
+        static _Atomic long last_scan;
+        struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+        long now = ts.tv_sec;
+        long prev = atomic_load(&last_scan);
+        if (now != prev && atomic_compare_exchange_strong(&last_scan, &prev, now)) {
+            pthread_mutex_lock(&g_range_mu);
+            range_scan_locked();
+            pthread_mutex_unlock(&g_range_mu);
+            w64_log("[native] rescan: %d ranges (dropped %d)", g_nranges, g_ranges_dropped);
+            for (int i = 0; i < g_nranges; i++)
+                if (va >= g_ranges[i].lo && va < g_ranges[i].hi) return 1;
+        }
+    }
     return 0;
 }
 int w64_native_image(uint64_t va) { if (!g_code_hi) range_init(); return va >= g_img_lo && va < g_img_hi; }
