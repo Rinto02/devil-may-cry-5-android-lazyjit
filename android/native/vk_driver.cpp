@@ -1,10 +1,10 @@
 // Custom Vulkan driver loader via libadrenotools (BSD-2-Clause) for Resident Evil 2 Android.
 // Supports:
-//   - RE2_VK_DRIVER=auto   : Auto-select bundled Mesa Turnip ONLY on Adreno 6xx; System Vulkan on
+//   - DMC5_VK_DRIVER=auto   : Auto-select bundled Mesa Turnip ONLY on Adreno 6xx; System Vulkan on
 //                            Adreno 7xx/8xx and Mali/Immortalis/Xclipse.
-//   - RE2_VK_DRIVER=turnip : Force bundled Mesa Turnip (libvulkan_turnip.so).
-//   - RE2_VK_DRIVER=system : Force stock System Vulkan driver.
-//   - RE2_VK_DRIVER_DIR + RE2_VK_DRIVER_LIB : Load user-imported custom Vulkan driver (.zip/.so)
+//   - DMC5_VK_DRIVER=turnip : Force bundled Mesa Turnip (libvulkan_turnip.so).
+//   - DMC5_VK_DRIVER=system : Force stock System Vulkan driver.
+//   - DMC5_VK_DRIVER_DIR + DMC5_VK_DRIVER_LIB : Load user-imported custom Vulkan driver (.zip/.so)
 //                            via libadrenotools with safe automatic fallback to System Vulkan.
 //
 // Two-stage SELinux-safe GPU detection: /sys/class/kgsl/kgsl-3d0/gpu_model with fallback through
@@ -27,12 +27,12 @@ extern "C" void dxvkAndroidSetInstanceProcAddr(void* entry);
 static char g_vk_summary[256] = "Vulkan driver: System (default)";
 static char g_vk_gpu[128] = "unknown";
 
-extern "C" const char* re2GetVulkanDriverSummary(void) { return g_vk_summary; }
-extern "C" const char* re2GetDetectedGpu(void) { return g_vk_gpu; }
+extern "C" const char* dmc5GetVulkanDriverSummary(void) { return g_vk_summary; }
+extern "C" const char* dmc5GetDetectedGpu(void) { return g_vk_gpu; }
 
 static void setSummary(const char* fmt, const char* a, const char* b = "", const char* c = "") {
     std::snprintf(g_vk_summary, sizeof(g_vk_summary), fmt, a ? a : "", b ? b : "", c ? c : "");
-    __android_log_print(ANDROID_LOG_INFO, "RE2Recomp", "%s", g_vk_summary);
+    __android_log_print(ANDROID_LOG_INFO, "DevilMayCry5", "%s", g_vk_summary);
 }
 
 #ifdef RE2_ADRENOTOOLS
@@ -138,7 +138,7 @@ static bool isTurnipAutoGpu(const std::string& raw, uint32_t vendorId, uint32_t 
 }
 #endif
 
-extern "C" int re2LoadCustomVulkanDriver(const char* tempDir) {
+extern "C" int dmc5LoadCustomVulkanDriver(const char* tempDir) {
 #ifdef RE2_ADRENOTOOLS
     uint32_t vendorId = 0, sysApiVersion = 0;
     std::string detectedGpu = readKgslModel();
@@ -147,17 +147,17 @@ extern "C" int re2LoadCustomVulkanDriver(const char* tempDir) {
     if (!detectedGpu.empty()) std::snprintf(g_vk_gpu, sizeof(g_vk_gpu), "%s", detectedGpu.c_str());
 
     Dl_info dli{};
-    if (!dladdr(reinterpret_cast<const void*>(&re2LoadCustomVulkanDriver), &dli) || !dli.dli_fname) return 0;
+    if (!dladdr(reinterpret_cast<const void*>(&dmc5LoadCustomVulkanDriver), &dli) || !dli.dli_fname) return 0;
     std::string hooks(dli.dli_fname);
     auto slash = hooks.rfind('/');
     if (slash == std::string::npos) return 0;
     hooks.resize(slash + 1);
 
     std::string drvDir, drvLib;
-    const char* extDir = std::getenv("RE2_VK_DRIVER_DIR");
-    const char* extLib = std::getenv("RE2_VK_DRIVER_LIB");
-    const char* extName = std::getenv("RE2_VK_DRIVER_NAME");
-    const char* modeEnv = std::getenv("RE2_VK_DRIVER");
+    const char* extDir = std::getenv("DMC5_VK_DRIVER_DIR");
+    const char* extLib = std::getenv("DMC5_VK_DRIVER_LIB");
+    const char* extName = std::getenv("DMC5_VK_DRIVER_NAME");
+    const char* modeEnv = std::getenv("DMC5_VK_DRIVER");
     /* Mode gates custom: stale DIR/LIB env from an earlier Custom launch in the
      * same process must not override a later Auto/Turnip/System selection. */
     bool isCustom = (modeEnv && std::strcmp(modeEnv, "custom") == 0 && extDir && *extDir && extLib && *extLib);
@@ -252,7 +252,7 @@ extern "C" int re2LoadCustomVulkanDriver(const char* tempDir) {
     return 0;
 #else
     (void)tempDir;
-    const char* mode = std::getenv("RE2_VK_DRIVER");
+    const char* mode = std::getenv("DMC5_VK_DRIVER");
     if (mode && (std::strcmp(mode, "turnip") == 0 || std::strcmp(mode, "custom") == 0)) {
         setSummary("Vulkan driver: FAILED %s selected but libadrenotools disabled", mode);
         return 1;

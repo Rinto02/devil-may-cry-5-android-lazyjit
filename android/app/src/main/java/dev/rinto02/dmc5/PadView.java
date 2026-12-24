@@ -1,4 +1,4 @@
-package ch.plum.re2recomp;
+package dev.rinto02.dmc5;
 
 import android.content.Context;
 import android.graphics.Canvas;
@@ -15,7 +15,7 @@ import android.view.MotionEvent;
 import android.view.View;
 
 /**
- * Resident Evil 2 touch gamepad overlay driving XInput pad 0 + right-side drag look (Re2Activity.native*).
+ * Resident Evil 2 touch gamepad overlay driving XInput pad 0 + right-side drag look (Dmc5Activity.native*).
  * Includes D-Pad quick-weapon shortcuts (Up/Down/Left/Right), Aim (LT), Fire (RT), Reload (X),
  * Inventory (Y), Interact (A), Cancel/Quick-Turn (B), Run (LB), Sub-Weapon (RB), Map (Back), Pause (Start).
  */
@@ -265,7 +265,7 @@ public class PadView extends View {
                 if (h == -4) { rx = 0; ry = 0; }
                 if (h == -2) {
                     if (!rsMoved && e.getEventTime() - rsT0 < 300)
-                        Re2Activity.nativeTap(e.getX(idx) / getWidth(), e.getY(idx) / getHeight());
+                        Dmc5Activity.nativeTap(e.getX(idx) / getWidth(), e.getY(idx) / getHeight());
                 }
                 if (h >= 0) held &= ~btns[h].bits;
             }
@@ -293,7 +293,7 @@ public class PadView extends View {
                 if (dx != rx || -dy != ry) { rx = dx; ry = -dy; padChanged = true; }
             } else if (h == -2) {
                 if (Math.hypot(x - rsX0, y - rsY0) > Math.max(stickR * 0.15f, 12f)) rsMoved = true;
-                if (rsMoved) Re2Activity.nativeLook((x - lookX) * LOOK_GAIN / getWidth(), (y - lookY) * LOOK_GAIN / getHeight());
+                if (rsMoved) Dmc5Activity.nativeLook((x - lookX) * LOOK_GAIN / getWidth(), (y - lookY) * LOOK_GAIN / getHeight());
                 lookX = x; lookY = y;
             }
         }
@@ -303,7 +303,7 @@ public class PadView extends View {
     private void release() { owner.clear(); held = 0; lx = ly = rx = ry = 0; send(); }
 
     private void send() {
-        Re2Activity.nativeSetPad(held & 0xFFFF, (held & LT) != 0 ? 255 : 0, (held & RT) != 0 ? 255 : 0,
+        Dmc5Activity.nativeSetPad(held & 0xFFFF, (held & LT) != 0 ? 255 : 0, (held & RT) != 0 ? 255 : 0,
                 (int) (lx * 32767), (int) (ly * 32767), (int) (rx * 32767), (int) (ry * 32767));
         invalidate();
     }

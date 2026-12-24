@@ -1,4 +1,4 @@
-package ch.plum.re2recomp;
+package dev.rinto02.dmc5;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -42,7 +42,7 @@ import java.util.Locale;
 
 /** Clean DMC5 launcher: import, play, driver selection, log export. */
 public class Launcher extends Activity {
-    private static final int PICK_FOLDER = 1, PICK_PACK = 2, PICK_DRIVER = 3, EXPORT_LOG = 4;
+    private static final int PICK_FOLDER = 1, PICK_PACK = 2, PICK_DRIVER = 3, EXPORT_LOG = 4, EXPORT_SAVE = 5, IMPORT_SAVE = 6;
     static final String PREFS = "dmc5re2jit";
 
     private TextView status;
@@ -186,8 +186,8 @@ public class Launcher extends Activity {
 
     private void appendDiagnosticHeader(StringBuilder sb) {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        sb.append("=== Devil May Cry 5 Android Diagnostic Header ===\n[dmc5-re2jit-v1] profile exe=DevilMayCry5.exe size=136837096 entry_rva=0x4492134 dx11=forced 1280x720 cap50\n");
-        boolean hasAot = Re2Activity.hasBundledAot(this);
+        sb.append("=== Devil May Cry 5 Android Diagnostic Header ===\n[dmc5-jit-v2] profile exe=DevilMayCry5.exe size=136837096 entry_rva=0x4492134 dx11=forced 1280x720 cap50\n");
+        boolean hasAot = Dmc5Activity.hasBundledAot(this);
         sb.append("App: v").append(BuildConfig.VERSION_NAME)
           .append(" (code ").append(BuildConfig.VERSION_CODE)
           .append(hasAot ? ", ARM64 AOT + Lazy JIT dmc5jit" : (BuildConfig.LAZY_JIT ? ", Lazy JIT dmc5jit" : ", AOT")).append(")\n");
@@ -358,11 +358,11 @@ public class Launcher extends Activity {
     private LinearLayout panel(String titleText) {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(18), dp(14), dp(18), dp(14));
+        panel.setPadding(dp(22), dp(20), dp(22), dp(20));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(225, 10, 16, 22));
-        bg.setCornerRadius(dp(10));
-        bg.setStroke(dp(1), Color.rgb(70, 180, 200));
+        bg.setColor(Color.argb(242, 6, 12, 20));
+        bg.setCornerRadius(0);
+        bg.setStroke(dp(2), Color.rgb(70, 200, 225));
         panel.setBackground(bg);
         panel.setVisibility(View.GONE);
         TextView t = new TextView(this);
@@ -436,6 +436,32 @@ public class Launcher extends Activity {
         cancelBtn.setVisibility(View.GONE);
         cancelBtn.setOnClickListener(v -> { if (importer != null) importer.cancel(); });
         optionsPanel.addView(cancelBtn);
+        Button exportSaveBtn = new Button(this);
+        exportSaveBtn.setText("EXPORT SAVE");
+        exportSaveBtn.setOnClickListener(v -> exportSave());
+        optionsPanel.addView(exportSaveBtn);
+        Button importSaveBtn = new Button(this);
+        importSaveBtn.setText("IMPORT SAVE");
+        importSaveBtn.setOnClickListener(v -> pickSaveImport());
+        optionsPanel.addView(importSaveBtn);
+        Button deleteSaveBtn = new Button(this);
+        deleteSaveBtn.setText("DELETE SAVE");
+        deleteSaveBtn.setOnClickListener(v -> {
+            if ("DELETE SAVE".equals(deleteSaveBtn.getText().toString())) {
+                deleteSaveBtn.setText("TAP AGAIN TO DELETE SAVE");
+            } else {
+                deleteRecursive(saveDir(this));
+                saveDir(this).mkdirs();
+                deleteSaveBtn.setText("DELETE SAVE");
+                status.setVisibility(View.VISIBLE);
+                status.setText("Save deleted");
+            }
+        });
+        optionsPanel.addView(deleteSaveBtn);
+        Button backBtn = new Button(this);
+        backBtn.setText("BACK");
+        backBtn.setOnClickListener(v -> optionsPanel.setVisibility(View.GONE));
+        optionsPanel.addView(backBtn);
 
         // LOGS panel: view tail + export.
         LinearLayout logsPanel = panel(getString(R.string.menu_logs));
@@ -499,8 +525,8 @@ public class Launcher extends Activity {
         root.addView(bar, barLp);
 
         for (LinearLayout p : new LinearLayout[] { optionsPanel, logsPanel, aboutPanel }) {
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(380),
-                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(430),
+                    ViewGroup.LayoutParams.MATCH_PARENT, Gravity.RIGHT);
             root.addView(p, lp);
         }
 
@@ -590,9 +616,45 @@ public class Launcher extends Activity {
         }, "unpack").start();
     }
 
+    private void exportSave() {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/zip");
+        i.putExtra(Intent.EXTRA_TITLE, "dmc5-save.zip");
+        startActivityForResult(i, EXPORT_SAVE);
+    }
+    private void pickSaveImport() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "application/zip", "application/x-zip-compressed" });
+        startActivityForResult(i, IMPORT_SAVE);
+    }
+    private static void deleteRecursive(File f) {
+        if (f == null || !f.exists()) return;
+        File[] kids = f.listFiles();
+        if (kids != null) for (File k : kids) deleteRecursive(k);
+        f.delete();
+    }
+    private static void zipDir(File root, File dir, java.util.zip.ZipOutputStream zos) throws Exception {
+        File[] kids = dir.listFiles();
+        if (kids == null) return;
+        for (File k : kids) {
+            if (k.isDirectory()) zipDir(root, k, zos);
+            else {
+                String name = root.toURI().relativize(k.toURI()).getPath();
+                zos.putNextEntry(new java.util.zip.ZipEntry(name));
+                try (java.io.FileInputStream in = new java.io.FileInputStream(k)) {
+                    byte[] buf = new byte[65536]; int n;
+                    while ((n = in.read(buf)) > 0) zos.write(buf, 0, n);
+                }
+                zos.closeEntry();
+            }
+        }
+    }
     private void startGame() {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        Intent i = new Intent(this, Re2Activity.class);
+        Intent i = new Intent(this, Dmc5Activity.class);
         i.putExtra("game_dir", gameDir(this).getAbsolutePath());
         i.putExtra("user_dir", userDir(this).getAbsolutePath());
         i.putExtra("save_dir", saveDir(this).getAbsolutePath());
@@ -633,6 +695,60 @@ public class Launcher extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == EXPORT_SAVE && res == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            new Thread(() -> {
+                try (java.io.OutputStream os = getContentResolver().openOutputStream(uri, "wt");
+                     java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(os)) {
+                    zipDir(saveDir(this), saveDir(this), zos);
+                    ui.post(() -> { status.setVisibility(View.VISIBLE); status.setText("Save exported"); });
+                } catch (Exception e) {
+                    ui.post(() -> { status.setVisibility(View.VISIBLE); status.setText("Save export failed: " + e.getMessage()); });
+                }
+            }, "save-export").start();
+            return;
+        }
+        if (req == IMPORT_SAVE && res == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            new Thread(() -> {
+                try {
+                    // validate first
+                    boolean hasSave = false;
+                    try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+                         java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(in)) {
+                        java.util.zip.ZipEntry e;
+                        while ((e = zis.getNextEntry()) != null) {
+                            String n = e.getName();
+                            if (n.contains("..")) throw new java.io.IOException("bad zip entry");
+                            if (n.endsWith(".bin")) hasSave = true;
+                        }
+                    }
+                    if (!hasSave) throw new java.io.IOException("no save .bin in zip");
+                    // backup current save first
+                    File backup = new File(userDir(this), "save-backup-" + System.currentTimeMillis() + ".zip");
+                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(backup);
+                         java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(fos)) {
+                        zipDir(saveDir(this), saveDir(this), zos);
+                    }
+                    try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+                         java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(in)) {
+                        java.util.zip.ZipEntry e; byte[] buf = new byte[65536];
+                        while ((e = zis.getNextEntry()) != null) {
+                            if (e.isDirectory()) continue;
+                            File out = new File(saveDir(this), e.getName());
+                            out.getParentFile().mkdirs();
+                            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+                                int n; while ((n = zis.read(buf)) > 0) fos.write(buf, 0, n);
+                            }
+                        }
+                    }
+                    ui.post(() -> { status.setVisibility(View.VISIBLE); status.setText("Save imported (backup kept)"); });
+                } catch (Exception e) {
+                    ui.post(() -> { status.setVisibility(View.VISIBLE); status.setText("Save import failed: " + e.getMessage()); });
+                }
+            }, "save-import").start();
+            return;
+        }
         if (req == EXPORT_LOG && res == RESULT_OK && data != null && data.getData() != null) {
             Uri uri = data.getData();
             new Thread(() -> {

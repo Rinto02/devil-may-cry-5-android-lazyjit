@@ -1,4 +1,4 @@
-package ch.plum.re2recomp;
+package dev.rinto02.dmc5;
 
 import android.content.ContentResolver;
 import android.content.Context;

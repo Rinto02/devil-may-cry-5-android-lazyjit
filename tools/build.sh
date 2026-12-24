@@ -118,7 +118,7 @@ if [ -z "$RE2_KEYSTORE" ]; then
   if [ ! -f "$KS" ]; then
     keytool -genkeypair -v -keystore "$KS" -storepass android -keypass android \
       -alias re2recomp -keyalg RSA -keysize 2048 -validity 10000 \
-      -dname "CN=RE2RecompAndroid, O=LocalBuild" >/dev/null 2>&1
+      -dname "CN=DevilMayCry5Android, O=LocalBuild" >/dev/null 2>&1
   fi
   export RE2_KEYSTORE="$KS" RE2_KEYSTORE_PASSWORD=android RE2_KEY_ALIAS=re2recomp RE2_KEY_PASSWORD=android
 fi

@@ -1,5 +1,5 @@
 /*
- * android_main.c - SDL3 entry on Android for Devil May Cry 5 (RE Engine, DX11 forced) via RE2-fork JIT.
+ * android_main.c - SDL3 entry on Android for Devil May Cry 5 (RE Engine, DX11 forced) via Cranelift Lazy JIT.
  * SDLActivity calls SDL_main on its SDLThread with <game dir> <user dir>.
  */
 #define _GNU_SOURCE
@@ -21,9 +21,9 @@ int hp_wsi_has_window(void);
 void hp_wsi_set_screen(uint32_t w, uint32_t h);
 void hp_wsi_pause(int paused, int wait_ms);
 void hp_dxvk_save_pipeline_cache(void) __attribute__((weak));
-int re2LoadCustomVulkanDriver(const char *tempDir);
-const char *re2GetVulkanDriverSummary(void);
-const char *re2GetDetectedGpu(void);
+int dmc5LoadCustomVulkanDriver(const char *tempDir);
+const char *dmc5GetVulkanDriverSummary(void);
+const char *dmc5GetDetectedGpu(void);
 void w64_user32_set_screen(int w, int h);
 void w64_user32_post_input(uint32_t msg, uint64_t wp, uint64_t lp);
 void w64_user32_key_state(int vk, int down);
@@ -85,7 +85,7 @@ void w64_shutdown(int code)
 static void env_from_property(void)
 {
     char v[PROP_VALUE_MAX] = "";
-    __system_property_get("debug.re2recomp.env", v);
+    __system_property_get("debug.dmc5.env", v);
     if (!v[0]) return;
     char *save = NULL;
     for (char *t = strtok_r(v, ";", &save); t; t = strtok_r(NULL, ";", &save)) {
@@ -93,7 +93,7 @@ static void env_from_property(void)
         if (!eq) continue;
         *eq = 0;
         setenv(t, eq + 1, 1);
-        __android_log_print(ANDROID_LOG_INFO, "RE2Recomp", "env %s=%s", t, eq + 1);
+        __android_log_print(ANDROID_LOG_INFO, "DevilMayCry5", "env %s=%s", t, eq + 1);
     }
 }
 
@@ -252,7 +252,7 @@ static void gamepad_event(const SDL_Event *e)
     pad_publish();
 }
 
-JNIEXPORT void JNICALL Java_ch_plum_re2recomp_Re2Activity_nativeSetPad(JNIEnv *env, jclass cls, jint buttons, jint lt, jint rt,
+JNIEXPORT void JNICALL Java_dev_rinto02_dmc5_Dmc5Activity_nativeSetPad(JNIEnv *env, jclass cls, jint buttons, jint lt, jint rt,
                                                                        jint lx, jint ly, jint rx, jint ry)
 {
     (void)env; (void)cls;
@@ -272,7 +272,7 @@ static void *tap_thread(void *arg)
     return NULL;
 }
 
-JNIEXPORT void JNICALL Java_ch_plum_re2recomp_Re2Activity_nativeTap(JNIEnv *env, jclass cls, jfloat x, jfloat y)
+JNIEXPORT void JNICALL Java_dev_rinto02_dmc5_Dmc5Activity_nativeTap(JNIEnv *env, jclass cls, jfloat x, jfloat y)
 {
     (void)env; (void)cls;
     int px = (int)(x * (float)(g_sw > 0 ? g_sw : 1280));
@@ -282,7 +282,7 @@ JNIEXPORT void JNICALL Java_ch_plum_re2recomp_Re2Activity_nativeTap(JNIEnv *env,
     if (pthread_create(&th, NULL, tap_thread, (void *)(uintptr_t)packed) == 0) pthread_detach(th);
 }
 
-JNIEXPORT void JNICALL Java_ch_plum_re2recomp_Re2Activity_nativeLook(JNIEnv *env, jclass cls, jfloat dx, jfloat dy)
+JNIEXPORT void JNICALL Java_dev_rinto02_dmc5_Dmc5Activity_nativeLook(JNIEnv *env, jclass cls, jfloat dx, jfloat dy)
 {
     (void)env; (void)cls;
     int mx = (int)(dx * (float)(g_sw > 0 ? g_sw : 1280) * 1.2f);
@@ -364,7 +364,7 @@ static int gpu_busy_percent(void)
 extern void w64_jit_stats(uint64_t *compiled_out, uint64_t *cached_out) __attribute__((weak));
 extern uint64_t hp_native_present_count(void) __attribute__((weak));
 
-JNIEXPORT jlongArray JNICALL Java_ch_plum_re2recomp_Re2Activity_nativeBootStats(JNIEnv *env, jclass cls)
+JNIEXPORT jlongArray JNICALL Java_dev_rinto02_dmc5_Dmc5Activity_nativeBootStats(JNIEnv *env, jclass cls)
 {
     (void)cls;
     uint64_t comp = 0, cached = 0;
@@ -376,7 +376,7 @@ JNIEXPORT jlongArray JNICALL Java_ch_plum_re2recomp_Re2Activity_nativeBootStats(
     return out;
 }
 
-JNIEXPORT void JNICALL Java_ch_plum_re2recomp_Re2Activity_nativeKey(JNIEnv *env, jclass cls, jint vk, jboolean down)
+JNIEXPORT void JNICALL Java_dev_rinto02_dmc5_Dmc5Activity_nativeKey(JNIEnv *env, jclass cls, jint vk, jboolean down)
 {
     (void)env; (void)cls;
     if (vk) w64_user32_key((int)vk, down ? 1 : 0);
@@ -421,7 +421,7 @@ static void mkdirs(const char *path)
 /* Seed dmc5config.ini into <userdir>/game_overlay/ on first run or whenever the user
  * changes resolution or FPS cap (original PC folder stays RO).
  * Uses exact RE Engine DX11 INI keys & inverted boolean indices (0 = On, 1 = Off) verified on device. */
-static void seed_re2_config(const char *userdir, int sw, int sh, int fps_cap, const char *preset)
+static void seed_dmc5_config(const char *userdir, int sw, int sh, int fps_cap, const char *preset)
 {
     char dir[1400], p[1500], mp[1500];
     snprintf(dir, sizeof dir, "%s/game_overlay", userdir);
@@ -433,13 +433,13 @@ static void seed_re2_config(const char *userdir, int sw, int sh, int fps_cap, co
     int low_ram = (ram <= (9ull << 30));
     int is_low = (preset && strcmp(preset, "low") == 0);
     int is_high = (preset && strcmp(preset, "high") == 0);
-    const char *il_env = getenv("HP_RE2_INTERLACED");
+    const char *il_env = getenv("HP_DMC5_INTERLACED");
     /* Use RE Engine native temporal Interlaced rendering by default on Low, and on <=8 GB / 30 FPS
      * mobile thermal profiles at Balanced/900p+ (cuts G-buffer & deferred lighting ~42% while TAA
      * reconstructs a crisp frame; >=12 GB flagships like Odin 3 stay full Progressive). */
     int auto_il = is_low || (low_ram && (fps_cap == 30 || sw >= 1600));
     int rmethod = (il_env && *il_env) ? (atoi(il_env) != 0 ? 1 : 0) : (auto_il ? 1 : 0);
-    const char *fsr_env = getenv("HP_RE2_FSR");
+    const char *fsr_env = getenv("HP_DMC5_FSR");
     int fsr_ovr = (fsr_env && *fsr_env) ? atoi(fsr_env) : -1;
     char want_sig[128], have_sig[128] = "";
     snprintf(want_sig, sizeof want_sig, "%s:%d:%dx%d:r%d:m%d:f%d\n",
@@ -483,9 +483,9 @@ static void seed_re2_config(const char *userdir, int sw, int sh, int fps_cap, co
         fsr = (sw >= 1920) ? 3 : (sw >= 1500) ? 2 : 1;
     }
     if (fsr_ovr >= 0 && fsr_ovr <= 4) fsr = fsr_ovr;
-    /* Always use PCFrame_Rate=2 (Variable) in RE2 so the precision monotonic pacer in
+    /* Always use PCFrame_Rate=2 (Variable) in DMC5 so the precision monotonic pacer in
      * hp_native_present() is the single source of truth for 30/60 FPS pacing (avoids double-limiting
-     * with RE2's FIXING30 sleeper and prevents 150-300 fps menu thermal spikes on 120 Hz MAILBOX). */
+     * with the FIXING30 sleeper and prevents 150-300 fps menu thermal spikes on 120 Hz MAILBOX). */
     int fr = 2;
     FILE *f = fopen(p, "wb");
     if (!f) return;
@@ -540,7 +540,7 @@ static void seed_re2_config(const char *userdir, int sw, int sh, int fps_cap, co
     fclose(f);
     mf = fopen(mp, "wb");
     if (mf) { fputs(want_sig, mf); fclose(mf); }
-    w64_log("[dmc5-re2jit-v1] wrote dmc5config.ini (DX11 Borderless %dx%d, graphics=%s, %d fps, rmethod=%d, fsr=%d, tex=%d, low_ram=%d)",
+    w64_log("[dmc5-jit-v2] wrote dmc5config.ini (DX11 Borderless %dx%d, graphics=%s, %d fps, rmethod=%d, fsr=%d, tex=%d, low_ram=%d)",
             sw, sh, preset ? preset : "low", fps_cap, rmethod, fsr, tex, low_ram);
 }
 
@@ -553,7 +553,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     setenv("DXVK_STATE_CACHE_PATH", w64_userdir, 0);
     setenv("DXVK_LOG_PATH", w64_userdir, 0);
     {
-        const char *mcache_env = getenv("RE2_MESA_CACHE_DIR");
+        const char *mcache_env = getenv("DMC5_MESA_CACHE_DIR");
         char mcache[1200];
         if (mcache_env && *mcache_env)
             snprintf(mcache, sizeof mcache, "%s", mcache_env);
@@ -597,8 +597,8 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
                 "d3d11.floatControls = False\n"
                 "dxvk.numCompilerThreads = %d\n"
                 "dxgi.maxFrameLatency = %d\n",
-                (fcap0 <= 30) ? 2 : 3,
-                (fcap0 <= 30) ? 2 : 3);
+                4,
+                2);
             fclose(cf);
             setenv("DXVK_CONFIG_FILE", confp, 0);
         }
@@ -612,10 +612,10 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     if (chdir(w64_gamedir)) {}
 
     /* Load selected Vulkan driver (Auto Adreno-6xx Turnip / System / Custom user .zip/.so) BEFORE DXVK init. */
-    const char *vk_tmp = getenv("RE2_VK_TEMP_DIR");
-    if (re2LoadCustomVulkanDriver(vk_tmp ? vk_tmp : w64_userdir)) {
-        w64_log("[diag] GPU: %s", re2GetDetectedGpu());
-        w64_log("[diag] %s", re2GetVulkanDriverSummary());
+    const char *vk_tmp = getenv("DMC5_VK_TEMP_DIR");
+    if (dmc5LoadCustomVulkanDriver(vk_tmp ? vk_tmp : w64_userdir)) {
+        w64_log("[diag] GPU: %s", dmc5GetDetectedGpu());
+        w64_log("[diag] %s", dmc5GetVulkanDriverSummary());
         w64_log("[diag] selected driver failed; not silently falling back. Change driver in launcher and Play again.");
         return 1;
     }
@@ -637,12 +637,12 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     char scr[32];
     snprintf(scr, sizeof scr, "%dx%d", g_sw, g_sh);
     setenv("W64_SCREEN", scr, 1);
-    seed_re2_config(w64_userdir, g_sw, g_sh, fps_cap, preset);
+    seed_dmc5_config(w64_userdir, g_sw, g_sh, fps_cap, preset);
 
     /* Self-describing startup diagnostic header (also persisted for 1-Tap Copy Log). */
-    w64_log("[diag] GPU: %s", re2GetDetectedGpu());
-    w64_log("[diag] %s", re2GetVulkanDriverSummary());
-    w64_log("[dmc5-re2jit-v1] profile exe=DevilMayCry5.exe size=136837096 sha256=1ba17bb03b4666be03e42fe04f214bea23898765a2d37934da73b045320ac6d5 entry_rva=0x4492134 dx11=forced");
+    w64_log("[diag] GPU: %s", dmc5GetDetectedGpu());
+    w64_log("[diag] %s", dmc5GetVulkanDriverSummary());
+    w64_log("[dmc5-jit-v2] profile exe=DevilMayCry5.exe size=136837096 sha256=1ba17bb03b4666be03e42fe04f214bea23898765a2d37934da73b045320ac6d5 entry_rva=0x4492134 dx11=forced");
     w64_log("[diag] Render: %dx%d | Graphics: %s | FPS cap: %d | JIT: dmc5jit", g_sw, g_sh, preset, fps_cap);
     w64_log("[diag] Game: %s | User: %s | Saves: %s", w64_gamedir, w64_userdir,
             getenv("W64_SAVEDIR") ? getenv("W64_SAVEDIR") : "(default)");
@@ -652,7 +652,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
         FILE *df = fopen(diagp, "w");
         if (df) {
             fprintf(df, "GPU: %s\n%s\nRender: %dx%d | Graphics: %s | FPS: %d | JIT: dmc5jit\n",
-                    re2GetDetectedGpu(), re2GetVulkanDriverSummary(), g_sw, g_sh, preset, fps_cap);
+                    dmc5GetDetectedGpu(), dmc5GetVulkanDriverSummary(), g_sw, g_sh, preset, fps_cap);
             fclose(df);
         }
     }
