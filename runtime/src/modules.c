@@ -12,6 +12,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <strings.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -159,6 +160,12 @@ static int map_module(w64_module_t *m, const char *gamedir)
         m->tls_index_va = rd64(t + 16); m->tls_callbacks = rd64(t + 24); m->tls_zero = rd32(t + 32);
     }
     m->mapped = 1;
+    if (!strcasecmp(m->spec->name, "steam_api64")) {
+        uint32_t nfun = m->exp_rva ? u32(m->base + m->exp_rva + 20) : 0;
+        w64_log("[steam-dll] loaded path=%s size=%lld base=%#llx entry=%#llx exports=%u (guest module, JIT dispatch)",
+                path, (long long)st.st_size, (unsigned long long)base,
+                (unsigned long long)m->entry, nfun);
+    }
     return 0;
 }
 
@@ -207,6 +214,8 @@ int w64_modules_init(const char *gamedir)
         m->spec = &w64_modspecs[i];
         if (map_module(m, gamedir) == 0) g_nmods++;
         else if (i == 0) return -1;              /* the executable itself is required */
+        else w64_log("[steam-dll] %s missing/load failed in %s -> fake Steam interfaces fallback",
+                     w64_modspecs[i].file, gamedir);
     }
     /* TLS indices in load-table order */
     int next_tls = 0;
@@ -372,7 +381,14 @@ int w64_module_attach(w64_module_t *m)
     if (m->is_dll && m->entry) {
         w64_log("[mod] DllMain %s (PROCESS_ATTACH)", m->spec->name);
         uint64_t r = w64_call(c, m->entry, 3, m->base, 1ull, 0ull);
-        if (!(uint32_t)r) { w64_log("[mod] DllMain %s failed", m->spec->name); return -1; }
+        if (!(uint32_t)r) {
+            w64_log("[mod] DllMain %s failed", m->spec->name);
+            if (!strcasecmp(m->spec->name, "steam_api64")) {
+                w64_log("[steam-dll] DllMain failed -> continuing, fake interfaces may still serve Steam calls");
+                return 0;
+            }
+            return -1;
+        }
     }
     return 0;
 }
