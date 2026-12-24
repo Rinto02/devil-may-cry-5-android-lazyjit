@@ -188,7 +188,7 @@ public class Launcher extends Activity {
         }
         sb.append(")\n");
         sb.append("Settings: res=720 fps=50 driver=")
-          .append(p.getString(VulkanDriverManager.PREF_DRIVER_MODE, "auto")).append(chr(92)+"n");
+          .append(p.getString(VulkanDriverManager.PREF_DRIVER_MODE, "auto")).append('\n');
         VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
         if (cd != null) {
             sb.append("Custom Vulkan Driver: ").append(cd.name).append(" (").append(cd.dirPath).append('/').append(cd.libName).append(")\n");
