@@ -14,7 +14,8 @@ import android.view.View;
 
 /**
  * Simple playable universal touch layout for Devil May Cry 5.
- * Left: LS joystick with D-pad directly above it. Right: A/B/X/Y diamond.
+ * Dual joystick: left LS movement with D-pad above it, right RS camera
+ * joystick. Right: A/B/X/Y diamond above RS.
  * LB/LT top-left, RB/RT below the top-right HUD, START/SELECT top-centre.
  * Empty-area drag drives the right stick (camera); a short empty-area tap is
  * a mouse click. A and START also send Enter so Tips/menu screens advance
@@ -61,6 +62,7 @@ public class PadView extends View {
 
     private final SparseArray<Integer> owner = new SparseArray<>();
     private float stickCx, stickCy, stickR, lx, ly, rx, ry;
+    private float rsCx, rsCy, rsR;
     private float dragX0, dragY0, dragX, dragY;
     private long dragT0;
     private boolean dragMoved;
@@ -83,13 +85,14 @@ public class PadView extends View {
         place(12, dcx - dd, dcy, db); place(13, dcx + dd, dcy, db);
         place(9, w * 0.245f, h * 0.900f, h * 0.040f);          // LS click
 
-        /* A/B/X/Y diamond, bottom-right, clear of the HUD. */
-        float fx = w * 0.855f, fy = h * 0.665f, fr = h * 0.068f, fd = h * 0.150f;
+        /* RS camera joystick bottom-right-centre; A/B/X/Y diamond above it. */
+        rsR = h * 0.115f; rsCx = w * 0.675f; rsCy = h * 0.790f;
+        float fx = w * 0.870f, fy = h * 0.545f, fr = h * 0.060f, fd = h * 0.132f;
         place(0, fx, fy - fd, fr);                              // Y top
         place(1, fx - fd * 0.92f, fy, fr);                      // X left
         place(2, fx + fd * 0.92f, fy, fr);                      // B right
         place(3, fx, fy + fd, fr * 1.08f);                      // A bottom (OK)
-        place(8, w * 0.685f, h * 0.885f, h * 0.042f);           // RS click
+        place(8, w * 0.790f, h * 0.905f, h * 0.038f);           // RS click
 
         /* Shoulders: LT/LB top-left; RT/RB right edge below the HUD pill. */
         btns[5].r.set(w * 0.020f, h * 0.045f, w * 0.125f, h * 0.135f); // LT
@@ -125,6 +128,22 @@ public class PadView extends View {
         stroke.setColor(Color.argb(230, 190, 225, 240)); cv.drawCircle(kx, ky, kr, stroke);
         text.setTextSize(u * 0.34f); text.setColor(Color.argb(240, 235, 245, 250));
         cv.drawText("LS", kx, ky + text.getTextSize() / 3, text);
+        /* RS camera ring + knob. */
+        float rcx = rsCx, rcy = rsCy, rr = rsR;
+        fill.setShader(new RadialGradient(rcx, rcy - rr * 0.3f, rr * 1.15f,
+            new int[]{Color.argb(95, 78, 42, 52), Color.argb(80, 30, 14, 22), Color.argb(110, 16, 6, 12)},
+            new float[]{0f, 0.65f, 1f}, Shader.TileMode.CLAMP));
+        cv.drawCircle(rcx, rcy, rr, fill); fill.setShader(null);
+        stroke.setColor(Color.argb(215, 255, 120, 140)); cv.drawCircle(rcx, rcy, rr, stroke);
+        stroke.setColor(Color.argb(110, 255, 120, 140)); cv.drawCircle(rcx, rcy, rr * 0.84f, stroke);
+        float rkx = rcx + rx * rr * 0.55f, rky = rcy - ry * rr * 0.55f, rkr = rr * 0.42f;
+        fill.setShader(new RadialGradient(rkx, rky - rkr * 0.4f, rkr * 1.2f,
+            new int[]{Color.argb(215, 128, 92, 104), Color.argb(205, 62, 34, 48), Color.argb(225, 30, 12, 20)},
+            new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
+        cv.drawCircle(rkx, rky, rkr, fill); fill.setShader(null);
+        stroke.setColor(Color.argb(230, 245, 200, 210)); cv.drawCircle(rkx, rky, rkr, stroke);
+        text.setTextSize(u * 0.30f);
+        cv.drawText("RS", rkx, rky + text.getTextSize() / 3, text);
         for (Btn b : btns) drawBtn(cv, b, u);
     }
 
@@ -187,6 +206,8 @@ public class PadView extends View {
         }
         float dx = x - stickCx, dy = y - stickCy;
         if (dx * dx + dy * dy < stickR * stickR * 1.45f) return -1;
+        float rdx = x - rsCx, rdy = y - rsCy;
+        if (rdx * rdx + rdy * rdy < rsR * rsR * 1.45f) return -3;
         return -2; /* empty area: right-stick drag / tap click */
     }
 
@@ -237,7 +258,7 @@ public class PadView extends View {
             int h = owner.valueAt(i);
             if (h >= 0) held |= btns[h].bits;
             if (h == -1) stick = true;
-            if (h == -2) drag = true;
+            if (h == -2 || h == -3) drag = true;
         }
         if (!stick) { lx = 0; ly = 0; }
         if (!drag) { rx = 0; ry = 0; }
@@ -254,6 +275,11 @@ public class PadView extends View {
                 float m = (float) Math.hypot(dx, dy);
                 if (m > 1) { dx /= m; dy /= m; }
                 if (dx != lx || -dy != ly) { lx = dx; ly = -dy; changed = true; }
+            } else if (h == -3) {
+                float dx = (x - rsCx) / rsR, dy = (y - rsCy) / rsR;
+                float m = (float) Math.hypot(dx, dy);
+                if (m > 1) { dx /= m; dy /= m; }
+                if (dx != rx || -dy != ry) { rx = dx; ry = -dy; changed = true; }
             } else if (h == -2) {
                 float dx = x - dragX0, dy = y - dragY0;
                 if (Math.hypot(dx, dy) > Math.max(stickR * 0.15f, 12f)) dragMoved = true;
