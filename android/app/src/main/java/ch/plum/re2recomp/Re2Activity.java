@@ -179,10 +179,9 @@ public class Re2Activity extends SDLActivity {
         String saveDir = (in != null && in.hasExtra("save_dir")) ? in.getStringExtra("save_dir") : Launcher.saveDir(this).getAbsolutePath();
         nativeSetenv("W64_SAVEDIR", saveDir);
 
-        /* Graphics preset & FPS cap */
-        String preset = (in != null && in.hasExtra("gfx_preset")) ? in.getStringExtra("gfx_preset") : prefs.getString(Launcher.PREF_PRESET, "balanced");
-        int fpsCap = (in != null && in.hasExtra("fps_cap")) ? in.getIntExtra("fps_cap", 50) : prefs.getInt(Launcher.PREF_FPS, 50);
-        nativeSetenv("W64_GFX_PRESET", preset);
+        /* Fixed internal graphics profile (no launcher setting) & FPS cap */
+        int fpsCap = 50;
+        nativeSetenv("W64_GFX_PRESET", "low");
         nativeSetenv("W64_FPS_CAP", String.valueOf(fpsCap));
         android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
         /* Most 120 Hz OLED panels reject 30 Hz and fall back to 120 Hz; request 60 Hz (exact 2x divider) for 30 FPS. */
@@ -217,7 +216,7 @@ public class Re2Activity extends SDLActivity {
         }
 
         /* Internal render resolution scaling (preserving exact device aspect ratio) */
-        String resMode = (in != null && in.hasExtra("res_mode")) ? in.getStringExtra("res_mode") : prefs.getString(Launcher.PREF_RES, "720");
+        String resMode = "720"; // fixed internal default, no launcher setting
         if (!"native".equals(resMode)) {
             int maxW = "540".equals(resMode) ? 960 : "900".equals(resMode) ? 1600 : "1080".equals(resMode) ? 1920 : 1280;
             DisplayMetrics dm = new DisplayMetrics();

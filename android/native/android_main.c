@@ -348,7 +348,7 @@ static void mkdirs(const char *path)
 }
 
 /* Seed dmc5config.ini into <userdir>/game_overlay/ on first run or whenever the user
- * switches Resolution, Graphics Preset, or FPS cap in the launcher (original PC folder stays RO).
+ * changes resolution or FPS cap (original PC folder stays RO).
  * Uses exact RE Engine DX11 INI keys & inverted boolean indices (0 = On, 1 = Off) verified on device. */
 static void seed_re2_config(const char *userdir, int sw, int sh, int fps_cap, const char *preset)
 {
@@ -372,7 +372,7 @@ static void seed_re2_config(const char *userdir, int sw, int sh, int fps_cap, co
     int fsr_ovr = (fsr_env && *fsr_env) ? atoi(fsr_env) : -1;
     char want_sig[128], have_sig[128] = "";
     snprintf(want_sig, sizeof want_sig, "%s:%d:%dx%d:r%d:m%d:f%d\n",
-             preset ? preset : "balanced", fps_cap, sw, sh, low_ram, rmethod, fsr_ovr);
+             preset ? preset : "low", fps_cap, sw, sh, low_ram, rmethod, fsr_ovr);
     FILE *mf = fopen(mp, "rb");
     if (mf) {
         size_t n = fread(have_sig, 1, sizeof have_sig - 1, mf);
@@ -469,8 +469,8 @@ static void seed_re2_config(const char *userdir, int sw, int sh, int fps_cap, co
     fclose(f);
     mf = fopen(mp, "wb");
     if (mf) { fputs(want_sig, mf); fclose(mf); }
-    w64_log("[dmc5-re2jit-v1] wrote dmc5config.ini (DX11 Borderless %dx%d, preset=%s, %d fps, rmethod=%d, fsr=%d, tex=%d, low_ram=%d)",
-            sw, sh, preset ? preset : "balanced", fps_cap, rmethod, fsr, tex, low_ram);
+    w64_log("[dmc5-re2jit-v1] wrote dmc5config.ini (DX11 Borderless %dx%d, graphics=%s, %d fps, rmethod=%d, fsr=%d, tex=%d, low_ram=%d)",
+            sw, sh, preset ? preset : "low", fps_cap, rmethod, fsr, tex, low_ram);
 }
 
 __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
@@ -555,7 +555,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     const char *fps_env = getenv("W64_FPS_CAP");
     int fps_cap = (fps_env && atoi(fps_env) == 30) ? 30 : (fps_env && atoi(fps_env) == 50) ? 50 : 60;
     const char *preset = getenv("W64_GFX_PRESET");
-    if (!preset || !*preset) preset = "balanced";
+    if (!preset || !*preset) preset = "low";
     w64_user32_set_screen(g_sw, g_sh);
     hp_wsi_set_screen((uint32_t)g_sw, (uint32_t)g_sh);
     char scr[32];
@@ -567,7 +567,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     w64_log("[diag] GPU: %s", re2GetDetectedGpu());
     w64_log("[diag] %s", re2GetVulkanDriverSummary());
     w64_log("[dmc5-re2jit-v1] profile exe=DevilMayCry5.exe size=136837096 sha256=1ba17bb03b4666be03e42fe04f214bea23898765a2d37934da73b045320ac6d5 entry_rva=0x4492134 dx11=forced");
-    w64_log("[diag] Render: %dx%d | Preset: %s | FPS cap: %d | JIT: re2jit-v4 (RE2 fork)", g_sw, g_sh, preset, fps_cap);
+    w64_log("[diag] Render: %dx%d | Graphics: %s | FPS cap: %d | JIT: re2jit-v4 (RE2 fork)", g_sw, g_sh, preset, fps_cap);
     w64_log("[diag] Game: %s | User: %s | Saves: %s", w64_gamedir, w64_userdir,
             getenv("W64_SAVEDIR") ? getenv("W64_SAVEDIR") : "(default)");
     {
@@ -575,7 +575,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
         snprintf(diagp, sizeof diagp, "%s/last_diag.txt", w64_userdir);
         FILE *df = fopen(diagp, "w");
         if (df) {
-            fprintf(df, "GPU: %s\n%s\nRender: %dx%d | Preset: %s | FPS: %d | JIT: re2jit-v4\n",
+            fprintf(df, "GPU: %s\n%s\nRender: %dx%d | Graphics: %s | FPS: %d | JIT: re2jit-v4\n",
                     re2GetDetectedGpu(), re2GetVulkanDriverSummary(), g_sw, g_sh, preset, fps_cap);
             fclose(df);
         }

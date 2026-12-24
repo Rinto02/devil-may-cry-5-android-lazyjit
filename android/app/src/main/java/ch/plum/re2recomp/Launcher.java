@@ -1,8 +1,6 @@
 package ch.plum.re2recomp;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -31,23 +29,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Start screen for Devil May Cry 5 Android (RE2-fork JIT): locates or imports PC game data
- * (including removable SD cards via getExternalFilesDirs), manages Vulkan drivers
- * (Auto / Bundled Turnip / System / Custom .zip/.so), saves, presets, and launches the game.
- */
+/** Clean DMC5 launcher: import, play, driver selection, log export. */
 public class Launcher extends Activity {
     private static final int PICK_FOLDER = 1, PICK_PACK = 2, PICK_DRIVER = 3, EXPORT_LOG = 4;
     static final String PREFS = "dmc5re2jit";
-    static final String PREF_RES = "res_mode";     // 540 | 720 | 900 | native
-    static final String PREF_PRESET = "gfx_preset"; // low | balanced | high
-    static final String PREF_FPS = "fps_cap";      // 30 | 50 | 60
-    static final String PREF_TOUCH = "touch_mode"; // auto | on | off
+    static final String PREF_TOUCH = "touch_mode"; // internal, no launcher UI
 
-    private TextView status, helpView;
+    private TextView status;
     private ProgressBar bar;
     private Button play, importBtn, packBtn, cancelBtn;
-    private Button presetBtn, resBtn, fpsBtn, touchBtn, drvBtn, importDrvBtn, removeDrvBtn, clearJitBtn, copyLogBtn, exportLogBtn;
+    private Button drvBtn, importDrvBtn, removeDrvBtn, exportLogBtn;
     private android.os.ParcelFileDescriptor packFd;
     private GameImporter importer;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -140,23 +131,6 @@ public class Launcher extends Activity {
 
     private int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
 
-    private static long dirSize(File f) {
-        if (f == null || !f.exists()) return 0L;
-        if (f.isFile()) return f.length();
-        File[] list = f.listFiles();
-        if (list == null) return 0L;
-        long s = 0L;
-        for (File c : list) s += dirSize(c);
-        return s;
-    }
-
-    private static void deleteRecursive(File f) {
-        if (f == null || !f.exists()) return;
-        File[] list = f.listFiles();
-        if (list != null) for (File c : list) deleteRecursive(c);
-        f.delete();
-    }
-
     private String driverLabel(SharedPreferences p) {
         String mode = p.getString(VulkanDriverManager.PREF_DRIVER_MODE, "auto");
         if ("turnip".equals(mode)) return getString(R.string.drv_turnip);
@@ -166,52 +140,8 @@ public class Launcher extends Activity {
         return getString(R.string.drv_auto);
     }
 
-    private boolean isLowRamDevice() {
-        android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
-        if (am == null) return false;
-        android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
-        am.getMemoryInfo(mi);
-        return mi.totalMem > 0L && mi.totalMem <= (9L << 30);
-    }
-
-    private String defaultPreset() { return "low"; } // DMC5: balanced flagship profile measured 13-39 fps; Low first, user can raise
-    private int defaultFps() { return isLowRamDevice() ? 30 : 50; }
-    private String defaultRes() {
-        if (!isLowRamDevice()) return "720";
-        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
-        getWindowManager().getDefaultDisplay().getRealMetrics(dm);
-        int maxDim = Math.max(dm.widthPixels, dm.heightPixels);
-        if (maxDim >= 2400) return "1080";
-        if (maxDim >= 1600) return "900";
-        return "720";
-    }
-
     private void updateSettingButtons() {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-
-        String preset = p.getString(PREF_PRESET, defaultPreset());
-        int pStr = R.string.preset_low;
-        if ("balanced".equals(preset)) pStr = R.string.preset_balanced;
-        else if ("high".equals(preset)) pStr = R.string.preset_high;
-        presetBtn.setText(getString(R.string.setting_preset, getString(pStr)));
-
-        String res = p.getString(PREF_RES, defaultRes());
-        int resStr = R.string.res_720p;
-        if ("540".equals(res)) resStr = R.string.res_540p;
-        else if ("900".equals(res)) resStr = R.string.res_900p;
-        else if ("1080".equals(res)) resStr = R.string.res_1080p;
-        else if ("native".equals(res)) resStr = R.string.res_native;
-        resBtn.setText(getString(R.string.setting_res, getString(resStr)));
-
-        int fps = p.getInt(PREF_FPS, defaultFps());
-        fpsBtn.setText(getString(R.string.setting_fps, getString(fps == 30 ? R.string.fps_30 : fps == 50 ? R.string.fps_50 : R.string.fps_60)));
-
-        String touch = p.getString(PREF_TOUCH, "auto");
-        int tStr = R.string.touch_auto;
-        if ("on".equals(touch)) tStr = R.string.touch_on;
-        else if ("off".equals(touch)) tStr = R.string.touch_off;
-        touchBtn.setText(getString(R.string.setting_touch, getString(tStr)));
-
         drvBtn.setText(getString(R.string.setting_driver, driverLabel(p)));
         VulkanDriverManager.CustomDriver selCustom = VulkanDriverManager.findSelected(this, p);
         removeDrvBtn.setVisibility(selCustom != null ? View.VISIBLE : View.GONE);
@@ -231,22 +161,6 @@ public class Launcher extends Activity {
         String next = modes.get((idx + 1) % modes.size());
         p.edit().putString(VulkanDriverManager.PREF_DRIVER_MODE, next).apply();
         updateSettingButtons();
-    }
-
-    private void updateJitCacheButton() {
-        if (clearJitBtn == null) return;
-        File u = userDir(this);
-        long bytes = dirSize(jitCacheDir(this))
-                + dirSize(new File(u, "dxvk_cache"))
-                + dirSize(new File(u, "mesa_cache"))
-                + dirSize(new File(getCacheDir(), "mesa_cache"))
-                + dirSize(new File(u, "app_process64.dxvk-cache"))
-                + dirSize(new File(u, "vk_pipeline.cache"));
-        String sz = bytes <= 0L
-                ? getString(R.string.status_jit_cache_empty)
-                : String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
-        clearJitBtn.setText(getString(R.string.btn_clear_jit_cache, sz));
-        clearJitBtn.setEnabled(bytes > 0L);
     }
 
     private String readSmallFile(File f) {
@@ -273,11 +187,9 @@ public class Launcher extends Activity {
             sb.append(" / SoC ").append(Build.SOC_MODEL);
         }
         sb.append(")\n");
-        sb.append("Launcher Settings: res=").append(p.getString(PREF_RES, defaultRes()))
-          .append(" preset=").append(p.getString(PREF_PRESET, defaultPreset()))
-          .append(" fps=").append(p.getInt(PREF_FPS, defaultFps()))
-          .append(" driver=").append(p.getString(VulkanDriverManager.PREF_DRIVER_MODE, "auto"))
-          .append(" touch=").append(p.getString(PREF_TOUCH, "auto")).append('\n');
+        sb.append("Settings: res=720 fps=50 driver=")
+          .append(p.getString(VulkanDriverManager.PREF_DRIVER_MODE, "auto")).append('
+');
         VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
         if (cd != null) {
             sb.append("Custom Vulkan Driver: ").append(cd.name).append(" (").append(cd.dirPath).append('/').append(cd.libName).append(")\n");
@@ -322,30 +234,6 @@ public class Launcher extends Activity {
             if (suppressed > 0) sb.append("[").append(tag).append("] filtered ").append(suppressed).append(" noisy lines\n");
         } catch (Exception e) {
             sb.append("[").append(tag).append("] read error (").append(f.getName()).append("): ").append(e.getMessage()).append('\n');
-        }
-    }
-
-    private void copyRuntimeLog() {
-        StringBuilder sb = new StringBuilder();
-        appendDiagnosticHeader(sb);
-        File logFile = new File(userDir(this), "runtime.log");
-        boolean hasLog = logFile.isFile() && logFile.length() > 0L;
-        if (hasLog) {
-            appendTailFiltered(sb, logFile, 256L * 1024L, "copy-log");
-        }
-        File errFile = new File(userDir(this), "stderr.log");
-        if (errFile.isFile() && errFile.length() > 0L) {
-            String errTail = readSmallFile(errFile);
-            if (!errTail.isEmpty()) {
-                sb.append("\n--- stderr / JIT ---\n").append(errTail).append('\n');
-            }
-        }
-        String out = sb.toString();
-        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        if (cm != null) {
-            cm.setPrimaryClip(ClipData.newPlainText("re2-runtime.log", out));
-            if (hasLog) status.setText(getString(R.string.status_log_copied, Math.max(1, out.length() / 1024)));
-            else status.setText(R.string.status_log_empty);
         }
     }
 
@@ -432,12 +320,6 @@ public class Launcher extends Activity {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         col.addView(title);
 
-        TextView sub = new TextView(this);
-        sub.setText(getString((!BuildConfig.LAZY_JIT || Re2Activity.hasBundledAot(this)) ? R.string.subtitle_aot : R.string.subtitle_lazy, BuildConfig.VERSION_NAME));
-        sub.setTextColor(Color.rgb(182, 174, 170));
-        sub.setPadding(0, 0, 0, dp(14));
-        col.addView(sub);
-
         status = new TextView(this);
         status.setTextColor(Color.rgb(236, 232, 228));
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -473,40 +355,9 @@ public class Launcher extends Activity {
         row.addView(cancelBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
         col.addView(row);
 
-        LinearLayout settingsRow1 = new LinearLayout(this);
-        settingsRow1.setOrientation(LinearLayout.HORIZONTAL);
-        settingsRow1.setPadding(0, dp(8), 0, 0);
-        presetBtn = new Button(this);
-        presetBtn.setOnClickListener(v -> {
-            SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-            String cur = p.getString(PREF_PRESET, defaultPreset());
-            String next = "low".equals(cur) ? "balanced" : "balanced".equals(cur) ? "high" : "low";
-            p.edit().putString(PREF_PRESET, next).apply();
-            updateSettingButtons();
-        });
-        resBtn = new Button(this);
-        resBtn.setOnClickListener(v -> {
-            SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-            String cur = p.getString(PREF_RES, defaultRes());
-            String next = "720".equals(cur) ? "900" : "900".equals(cur) ? "1080" : "1080".equals(cur) ? "native" : "native".equals(cur) ? "540" : "720";
-            p.edit().putString(PREF_RES, next).apply();
-            updateSettingButtons();
-        });
-        fpsBtn = new Button(this);
-        fpsBtn.setOnClickListener(v -> {
-            SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-            int cur = p.getInt(PREF_FPS, defaultFps()); int next = cur == 50 ? 30 : cur == 30 ? 60 : 50;
-            p.edit().putInt(PREF_FPS, next).apply();
-            updateSettingButtons();
-        });
-        settingsRow1.addView(presetBtn, wp);
-        settingsRow1.addView(resBtn, wp);
-        settingsRow1.addView(fpsBtn, wp);
-        col.addView(settingsRow1);
-
-        LinearLayout settingsRow2 = new LinearLayout(this);
-        settingsRow2.setOrientation(LinearLayout.HORIZONTAL);
-        settingsRow2.setPadding(0, dp(6), 0, 0);
+        LinearLayout driverRow = new LinearLayout(this);
+        driverRow.setOrientation(LinearLayout.HORIZONTAL);
+        driverRow.setPadding(0, dp(8), 0, 0);
         drvBtn = new Button(this);
         drvBtn.setOnClickListener(v -> cycleDriver());
         importDrvBtn = new Button(this);
@@ -524,55 +375,20 @@ public class Launcher extends Activity {
                 status.setText(R.string.drv_removed);
             }
         });
-        touchBtn = new Button(this);
-        touchBtn.setOnClickListener(v -> {
-            SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-            String cur = p.getString(PREF_TOUCH, "auto");
-            String next = "auto".equals(cur) ? "on" : "on".equals(cur) ? "off" : "auto";
-            p.edit().putString(PREF_TOUCH, next).apply();
-            updateSettingButtons();
-        });
-        settingsRow2.addView(drvBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.3f));
-        settingsRow2.addView(importDrvBtn, wp);
-        settingsRow2.addView(removeDrvBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        settingsRow2.addView(touchBtn, wp);
-        col.addView(settingsRow2);
+        driverRow.addView(drvBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.3f));
+        driverRow.addView(importDrvBtn, wp);
+        driverRow.addView(removeDrvBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        col.addView(driverRow);
         updateSettingButtons();
 
         LinearLayout toolsRow = new LinearLayout(this);
         toolsRow.setOrientation(LinearLayout.HORIZONTAL);
         toolsRow.setPadding(0, dp(6), 0, 0);
-        if (BuildConfig.LAZY_JIT) {
-            clearJitBtn = new Button(this);
-            clearJitBtn.setOnClickListener(v -> {
-                File u = userDir(this);
-                deleteRecursive(jitCacheDir(this));
-                deleteRecursive(new File(u, "dxvk_cache"));
-                deleteRecursive(new File(u, "mesa_cache"));
-                deleteRecursive(new File(getCacheDir(), "mesa_cache"));
-                new File(u, "app_process64.dxvk-cache").delete();
-                new File(u, "vk_pipeline.cache").delete();
-                updateJitCacheButton();
-                status.setText(R.string.status_jit_cache_cleared);
-            });
-            toolsRow.addView(clearJitBtn, wp);
-            updateJitCacheButton();
-        }
-        copyLogBtn = new Button(this);
-        copyLogBtn.setText(R.string.btn_copy_log);
-        copyLogBtn.setOnClickListener(v -> copyRuntimeLog());
-        toolsRow.addView(copyLogBtn, wp);
         exportLogBtn = new Button(this);
         exportLogBtn.setText(R.string.btn_export_log);
         exportLogBtn.setOnClickListener(v -> exportRuntimeLog());
         toolsRow.addView(exportLogBtn, wp);
         col.addView(toolsRow);
-
-        helpView = new TextView(this);
-        helpView.setTextColor(Color.rgb(164, 156, 154));
-        helpView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        helpView.setPadding(0, dp(14), 0, 0);
-        col.addView(helpView);
 
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
@@ -587,23 +403,11 @@ public class Launcher extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        updateJitCacheButton();
         updateSettingButtons();
         if (play != null && importer == null) refresh();
     }
 
     private void refresh() {
-        File target = bestImportDir(this);
-        String targetKind = getString(isSdCard(this, target) ? R.string.status_source_sdcard : R.string.status_source_internal);
-        File obb = getObbDir();
-        helpView.setText(getString(R.string.help_text,
-                targetKind,
-                GameImporter.freeBytes(target) / 1e9,
-                target.getAbsolutePath(),
-                obb != null ? obb.getAbsolutePath() : "Android/obb/dev.rinto02.dmc5re2jit",
-                saveDir(this).getAbsolutePath(),
-                userDir(this).getAbsolutePath()));
-
         File found = gameDir(this);
         boolean ok = GameImporter.installed(found);
         List<File> packSearch = new ArrayList<>(allObbDirs(this));
@@ -612,11 +416,7 @@ public class Launcher extends Activity {
         if (pack != null && importer == null) { unpack(pack, pack::delete); return; }
         play.setEnabled(ok);
         if (ok) {
-            String src;
-            if (isSdCard(this, found)) src = getString(R.string.status_source_sdcard);
-            else if (obb != null && found.getAbsolutePath().startsWith(obb.getAbsolutePath())) src = getString(R.string.status_source_hub);
-            else src = getString(R.string.status_source_internal);
-            status.setText(getString(R.string.status_data_found, src, found.getAbsolutePath()));
+            status.setText(R.string.status_data_found);
         } else {
             status.setText(R.string.status_no_data);
         }
@@ -670,9 +470,9 @@ public class Launcher extends Activity {
         i.putExtra("game_dir", gameDir(this).getAbsolutePath());
         i.putExtra("user_dir", userDir(this).getAbsolutePath());
         i.putExtra("save_dir", saveDir(this).getAbsolutePath());
-        i.putExtra("res_mode", p.getString(PREF_RES, defaultRes()));
-        i.putExtra("gfx_preset", p.getString(PREF_PRESET, defaultPreset()));
-        i.putExtra("fps_cap", p.getInt(PREF_FPS, defaultFps()));
+        i.putExtra("res_mode", "720");
+        i.putExtra("gfx_preset", "low");
+        i.putExtra("fps_cap", 50);
         i.putExtra("touch_mode", p.getString(PREF_TOUCH, "auto"));
         VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
         if (cd != null) {
