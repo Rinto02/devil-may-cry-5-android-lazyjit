@@ -158,9 +158,13 @@ public class Re2Activity extends SDLActivity {
             hudView = new TextView(this);
             hudView.setText("--");
             hudView.setTextColor(Color.argb(235, 120, 255, 140));
-            hudView.setTextSize(12);
-            hudView.setPadding(4, 2, 4, 2);
-            hudView.setBackgroundColor(Color.TRANSPARENT);
+            hudView.setTextSize(11);
+            hudView.setPadding(14, 4, 14, 4);
+            GradientDrawable hudPill = new GradientDrawable();
+            hudPill.setShape(GradientDrawable.RECTANGLE);
+            hudPill.setCornerRadius(999f);
+            hudPill.setColor(Color.argb(90, 0, 0, 0));
+            hudView.setBackground(hudPill);
             hudView.setClickable(false);
             hudView.setFocusable(false);
             RelativeLayout.LayoutParams hudLp = new RelativeLayout.LayoutParams(
@@ -169,7 +173,7 @@ public class Re2Activity extends SDLActivity {
             hudLp.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
             hudLp.setMargins(12, 12, 0, 0);
             mLayout.addView(hudView, hudLp);
-            Log.i("DevilMayCry5", "[hud] enabled simple fps number top-left");
+            Log.i("DevilMayCry5", "[hud] enabled slim fps pill top-left");
             hudHandler.postDelayed(hudPoll, 500);
 
             /* Non-blocking first-boot JIT compilation indicator; hides automatically on first Vulkan Present */
