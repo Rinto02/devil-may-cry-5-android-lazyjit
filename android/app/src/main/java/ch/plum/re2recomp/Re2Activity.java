@@ -72,15 +72,14 @@ public class Re2Activity extends SDLActivity {
                         if (gpu >= 0 && !hudKgslLogged) { hudKgslLogged = true;
                             Log.i("DevilMayCry5", "[hud] kgsl memstore gpu=" + gpu + "%"); }
                         int cpu = hudCpuPercent();
-                        float cpuT = hudZoneTemp("cpu"), gpuT = hudZoneTemp("gpu");
                         float batt = hudBattTemp();
-                        if (cpuT <= 0) cpuT = batt;
-                        if (gpuT <= 0) gpuT = batt;
-                        /* Top-bar HUD as in the design; values real or --, never faked. */
-                        String hb = String.format(java.util.Locale.US, "FPS: %3.0f | FRAMETIME: %.1fms", fps, fps > 0 ? 1000.0 / fps : 0)
-                            + " | CPU: " + (cpu >= 0 ? cpu + "%" : "--%") + (cpuT > 0 ? String.format(java.util.Locale.US, " %.0f\u00B0C", cpuT) : "")
-                            + " | GPU: " + (gpu >= 0 ? gpu + "%" : "--%") + (gpuT > 0 ? String.format(java.util.Locale.US, " %.0f\u00B0C", gpuT) : "")
-                            + " | VULKAN 1.3 / DXVK";
+                        int battPct = hudBattPercent();
+                        /* 1-line slim GameHub-style pill, top-right; values real or --, never faked. */
+                        String hb = String.format(java.util.Locale.US, "%.0f FPS", fps)
+                            + " | CPU " + (cpu >= 0 ? cpu + "%" : "--%")
+                            + " | GPU " + (gpu >= 0 ? gpu + "%" : "--%")
+                            + " | " + (battPct >= 0 ? battPct + "%" : "--%")
+                            + " | " + (batt > 0 ? String.format(java.util.Locale.US, "%.0f\u00B0C", batt) : "--\u00B0C");
                         hudView.setText(hb);
                     }
                     hudLastPresents = st[2]; hudLastTime = now;
@@ -136,6 +135,18 @@ public class Re2Activity extends SDLActivity {
             android.content.Intent i = registerReceiver(null,
                 new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
             if (i != null) return i.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1) / 10f;
+        } catch (Throwable ignored) { }
+        return -1;
+    }
+    private int hudBattPercent() {
+        try {
+            android.content.Intent i = registerReceiver(null,
+                new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+            if (i != null) {
+                int level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+                int scale = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1);
+                if (level >= 0 && scale > 0) return Math.round(level * 100f / scale);
+            }
         } catch (Throwable ignored) { }
         return -1;
     }
@@ -237,38 +248,38 @@ public class Re2Activity extends SDLActivity {
             mLayout.addView(padView,
                     new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-            /* HUD: DXVK-overlay style (monospace, dark translucent box, light text)
-               in a slim GameNative-like pill, top-left. All sizes in dp so it
-               stays readable on high-density screens. */
+            /* HUD: approved concept — 1-line slim GameHub-style pill, top-right:
+               "50 FPS | CPU 48% | GPU 86% | 69% | 41°C". Dark translucent,
+               readable; all sizes in dp for high-density screens. */
             float hudDensity = getResources().getDisplayMetrics().density;
             hudView = new TextView(this);
-            hudView.setText("FPS: -- | FRAMETIME: --ms | CPU: --% | GPU: --% | VULKAN 1.3 / DXVK");
-            hudView.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
-            hudView.setTextColor(Color.argb(255, 235, 238, 242));
-            hudView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
+            hudView.setText("-- FPS | CPU --% | GPU --% | --% | --\u00B0C");
+            hudView.setTypeface(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD);
+            hudView.setTextColor(Color.argb(255, 255, 255, 255));
+            hudView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
             hudView.setLetterSpacing(0.02f);
             hudView.setIncludeFontPadding(false);
             hudView.setGravity(Gravity.CENTER);
             hudView.setSingleLine(true);
             hudView.setShadowLayer(2f, 0f, 1f, Color.argb(200, 0, 0, 0));
-            hudView.setPadding(Math.round(12 * hudDensity), Math.round(6 * hudDensity),
-                               Math.round(12 * hudDensity), Math.round(6 * hudDensity));
+            hudView.setPadding(Math.round(13 * hudDensity), Math.round(7 * hudDensity),
+                               Math.round(13 * hudDensity), Math.round(7 * hudDensity));
             GradientDrawable hudPill = new GradientDrawable();
             hudPill.setShape(GradientDrawable.RECTANGLE);
-            hudPill.setCornerRadius(10 * hudDensity);
-            hudPill.setColor(Color.argb(165, 10, 12, 16));
-            hudPill.setStroke(Math.max(1, Math.round(hudDensity)), Color.argb(70, 255, 255, 255));
+            hudPill.setCornerRadius(999 * hudDensity);
+            hudPill.setColor(Color.argb(235, 15, 20, 28));
+            hudPill.setStroke(Math.max(1, Math.round(hudDensity)), Color.argb(41, 255, 255, 255));
             hudView.setBackground(hudPill);
             hudView.setClickable(false);
             hudView.setFocusable(false);
             RelativeLayout.LayoutParams hudLp = new RelativeLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             hudLp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-            hudLp.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
-            int hudMargin = Math.round(10 * hudDensity);
-            hudLp.setMargins(hudMargin, hudMargin, 0, 0);
+            hudLp.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+            int hudMargin = Math.round(14 * hudDensity);
+            hudLp.setMargins(0, hudMargin, hudMargin, 0);
             mLayout.addView(hudView, hudLp);
-            Log.i("DevilMayCry5", "[hud] enabled dxvk-style monospace pill top-left");
+            Log.i("DevilMayCry5", "[hud] enabled slim pill top-right fps/cpu/gpu/batt/temp");
             hudHandler.postDelayed(hudPoll, 500);
 
             /* Non-blocking first-boot JIT compilation indicator; hides automatically on first Vulkan Present */
