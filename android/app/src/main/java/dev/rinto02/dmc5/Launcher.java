@@ -389,7 +389,7 @@ public class Launcher extends Activity {
         btn.setLetterSpacing(0.06f);
         btn.setGravity(Gravity.CENTER);
         btn.setAllCaps(true);
-        btn.setBackground(plate(false));
+        btn.setBackground(plate(true));
         btn.setOnClickListener(v -> action.run());
         return btn;
     }
@@ -434,11 +434,11 @@ public class Launcher extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Color.argb(170, 6, 8, 14));
         bg.setCornerRadius(dp(3));
-        bg.setStroke(dp(1), Color.argb(140, 0, 200, 220));
+        bg.setStroke(dp(1), Color.argb(160, 220, 45, 70));
         r.setBackground(bg);
         TextView t = new TextView(this);
         t.setText(label.toUpperCase(Locale.US));
-        t.setTextColor(Color.rgb(225, 244, 250));
+        t.setTextColor(Color.rgb(250, 230, 230));
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         t.setLetterSpacing(0.08f);
         t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -469,7 +469,7 @@ public class Launcher extends Activity {
         }
         TextView t = new TextView(this);
         t.setText("   A  Confirm      B  Back");
-        t.setTextColor(Color.rgb(200, 228, 238));
+        t.setTextColor(Color.rgb(238, 205, 205));
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         f.addView(t);
@@ -625,7 +625,7 @@ public class Launcher extends Activity {
 
         /* LOGS inside left panel. */
         TextView logView = new TextView(this);
-        logView.setTextColor(Color.rgb(160, 230, 245));
+        logView.setTextColor(Color.rgb(245, 205, 205));
         logView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         logView.setTypeface(Typeface.MONOSPACE);
         ScrollView logScroll = new ScrollView(this);

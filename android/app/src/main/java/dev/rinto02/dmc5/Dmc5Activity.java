@@ -15,10 +15,8 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.ScrollView;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 
@@ -35,8 +33,6 @@ import java.io.InputStream;
  */
 public class Dmc5Activity extends SDLActivity {
     private PadView padView;
-    private LinearLayout optPanel;
-    private final java.util.Map<String, Button> optBtns = new java.util.HashMap<>();
     private long lastBackMs = 0;
     private TextView hudView;
     private long hudLastPresents = -1, hudLastTime = 0;
@@ -287,7 +283,6 @@ public class Dmc5Activity extends SDLActivity {
             mLayout.addView(hudView, hudLp);
             Log.i("DevilMayCry5", "[hud] enabled slim pill top-right fps/cpu/gpu/batt/temp");
             hudHandler.postDelayed(hudPoll, 500);
-            buildInGameOptions();
 
             /* Non-blocking first-boot JIT compilation indicator; hides automatically on first Vulkan Present */
             bootOverlay = new LinearLayout(this);
@@ -398,224 +393,6 @@ public class Dmc5Activity extends SDLActivity {
         }
     }
 
-    /* In-game Options overlay: same menu design as launcher — left panel,
-       label + angled chip rows, game visible behind, red BACK plate.
-       Graphics/Resolution/FPS/Driver persist to launcher prefs and apply
-       next launch; Layout Editor applies immediately. */
-    private int dpv(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
-    }
-    private GradientDrawable plate(int fill, int stroke) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(fill);
-        g.setCornerRadius(dpv(8));
-        g.setStroke(Math.max(1, dpv(1)), stroke);
-        return g;
-    }
-    private Button chip(String text, View.OnClickListener l) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(13f);
-        b.setAllCaps(false);
-        b.setSingleLine(true);
-        b.setBackground(plate(Color.argb(220, 10, 26, 38), Color.argb(220, 103, 232, 249)));
-        b.setOnClickListener(l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dpv(170), dpv(42));
-        b.setLayoutParams(lp);
-        return b;
-    }
-    private LinearLayout optRow(String label, Button b) {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(dpv(12), dpv(6), dpv(10), dpv(6));
-        r.setBackground(plate(Color.argb(200, 6, 12, 20), Color.argb(120, 103, 232, 249)));
-        TextView t = new TextView(this);
-        t.setText(label);
-        t.setTextColor(Color.WHITE);
-        t.setTextSize(15f);
-        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        r.addView(b);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dpv(8);
-        r.setLayoutParams(lp);
-        return r;
-    }
-    private void refreshOptButtons() {
-        SharedPreferences p = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
-        String g = p.getString("gfx_preset", "low");
-        optBtns.get("gfx").setText("< " + g.substring(0, 1).toUpperCase() + g.substring(1) + " >");
-        String r = p.getString("res_mode", "720");
-        optBtns.get("res").setText("< " + ("540".equals(r) ? "960x540" : "900".equals(r)
-                ? "1600x900" : "1080".equals(r) ? "1920x1080" : "1280x720") + " >");
-        String f = p.getString("fps_cap", "120");
-        optBtns.get("fps").setText("< " + ("0".equals(f) ? "Unlimited" : f + " FPS") + " >");
-        VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
-        String mode = p.getString(VulkanDriverManager.PREF_DRIVER_MODE, "auto");
-        optBtns.get("drv").setText("< " + (cd != null ? cd.name
-                : "turnip".equals(mode) ? "Turnip" : "system".equals(mode) ? "System" : "Auto") + " >");
-    }
-    private void cycleOpt(String key, String[] vals, String def) {
-        SharedPreferences p = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
-        int idx = java.util.Arrays.asList(vals).indexOf(p.getString(key, def));
-        String next = vals[(idx + 1) % vals.length];
-        p.edit().putString(key, next).apply();
-        Log.i("DevilMayCry5", "[ingame-options] " + key + "=" + next + " (apply next launch)");
-        refreshOptButtons();
-    }
-    private void buildInGameOptions() {
-        Button gear = chip("\u2699 OPTIONS", v -> {
-            optPanel.setVisibility(optPanel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
-            if (optPanel.getVisibility() == View.VISIBLE) refreshOptButtons();
-        });
-        gear.setLayoutParams(new RelativeLayout.LayoutParams(dpv(132), dpv(40)));
-        RelativeLayout.LayoutParams glp = (RelativeLayout.LayoutParams) gear.getLayoutParams();
-        glp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-        glp.addRule(RelativeLayout.CENTER_HORIZONTAL);
-        glp.bottomMargin = dpv(10);
-        mLayout.addView(gear, glp);
-
-        optPanel = new LinearLayout(this);
-        optPanel.setOrientation(LinearLayout.VERTICAL);
-        optPanel.setPadding(dpv(18), dpv(16), dpv(18), dpv(14));
-        optPanel.setBackground(plate(Color.argb(242, 8, 6, 14), Color.argb(255, 255, 45, 85)));
-        optPanel.setVisibility(View.GONE);
-        optPanel.setClickable(true);
-
-        TextView title = new TextView(this);
-        title.setText("OPTIONS");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(26f);
-        title.setTypeface(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD);
-        optPanel.addView(title);
-        TextView sub = new TextView(this);
-        sub.setText("ANDROID PORT");
-        sub.setTextColor(Color.argb(255, 103, 232, 249));
-        sub.setTextSize(12f);
-        sub.setLetterSpacing(0.3f);
-        sub.setPadding(0, 0, 0, dpv(12));
-        optPanel.addView(sub);
-
-        LinearLayout rows = new LinearLayout(this);
-        rows.setOrientation(LinearLayout.VERTICAL);
-        optBtns.put("gfx", chip("", v -> cycleOpt("gfx_preset",
-                new String[]{"low", "medium", "high"}, "low")));
-        rows.addView(optRow("Graphics", optBtns.get("gfx")));
-        optBtns.put("res", chip("", v -> cycleOpt("res_mode",
-                new String[]{"540", "720", "900", "1080"}, "720")));
-        rows.addView(optRow("Resolution", optBtns.get("res")));
-        optBtns.put("fps", chip("", v -> cycleOpt("fps_cap",
-                new String[]{"30", "60", "90", "120", "0"}, "120")));
-        rows.addView(optRow("FPS Cap", optBtns.get("fps")));
-        optBtns.put("drv", chip("", v -> {
-            SharedPreferences p = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
-            java.util.List<String> modes = new java.util.ArrayList<>(
-                    java.util.Arrays.asList("auto", "turnip", "system"));
-            for (VulkanDriverManager.CustomDriver d : VulkanDriverManager.list(this))
-                modes.add("custom:" + d.id);
-            int idx = modes.indexOf(p.getString(VulkanDriverManager.PREF_DRIVER_MODE, "auto"));
-            String next = modes.get((idx + 1) % modes.size());
-            p.edit().putString(VulkanDriverManager.PREF_DRIVER_MODE, next).apply();
-            Log.i("DevilMayCry5", "[ingame-options] driver=" + next + " (apply next launch)");
-            refreshOptButtons();
-        }));
-        rows.addView(optRow("Driver", optBtns.get("drv")));
-
-        Button layoutBtn = chip("Edit", v -> {
-            if (padView != null) padView.setEditMode(true);
-            android.widget.Toast.makeText(this,
-                    "Drag buttons, then Done in Options", android.widget.Toast.LENGTH_SHORT).show();
-        });
-        rows.addView(optRow("Layout Editor", layoutBtn));
-        LinearLayout editRow = new LinearLayout(this);
-        editRow.setOrientation(LinearLayout.HORIZONTAL);
-        String[] editLabels = {"Size -", "Size +", "Opacity -", "Opacity +", "Reset", "Done"};
-        for (String lb : editLabels) {
-            Button eb = chip(lb, v -> {
-                if (padView == null) return;
-                if (lb.equals("Reset")) padView.resetLayout();
-                else if (lb.equals("Size -")) padView.resizeSelected(0.9f);
-                else if (lb.equals("Size +")) padView.resizeSelected(1.1f);
-                else if (lb.equals("Opacity -")) padView.adjustOpacity(-0.1f);
-                else if (lb.equals("Opacity +")) padView.adjustOpacity(0.1f);
-                else padView.setEditMode(false);
-            });
-            eb.setLayoutParams(new LinearLayout.LayoutParams(0, dpv(40), 1f));
-            eb.setTextSize(11f);
-            editRow.addView(eb);
-        }
-        rows.addView(editRow);
-
-        Button saveBtn = chip("Export", v -> {
-            android.content.Intent i = new android.content.Intent(
-                    android.content.Intent.ACTION_CREATE_DOCUMENT);
-            i.addCategory(android.content.Intent.CATEGORY_OPENABLE);
-            i.setType("application/zip");
-            i.putExtra(android.content.Intent.EXTRA_TITLE, "dmc5-save.zip");
-            startActivityForResult(i, 77);
-        });
-        rows.addView(optRow("Save", saveBtn));
-
-        TextView note = new TextView(this);
-        note.setText("Graphics / Resolution / FPS / Driver apply next launch");
-        note.setTextColor(Color.argb(200, 160, 190, 205));
-        note.setTextSize(11f);
-        note.setPadding(0, dpv(4), 0, dpv(8));
-        rows.addView(note);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(rows);
-        optPanel.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        Button back = chip("\u2190 BACK", v -> {
-            if (padView != null) padView.setEditMode(false);
-            optPanel.setVisibility(View.GONE);
-        });
-        back.setBackground(plate(Color.argb(235, 140, 10, 30), Color.argb(255, 255, 122, 149)));
-        back.setLayoutParams(new LinearLayout.LayoutParams(dpv(150), dpv(44)));
-        optPanel.addView(back);
-
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        RelativeLayout.LayoutParams plp = new RelativeLayout.LayoutParams(
-                Math.round(Math.max(dm.widthPixels, dm.heightPixels) * 0.42f),
-                ViewGroup.LayoutParams.MATCH_PARENT);
-        plp.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
-        mLayout.addView(optPanel, plp);
-        Log.i("DevilMayCry5", "[ingame-options] overlay ready left panel");
-    }
-
-    @Override protected void onActivityResult(int req, int res, android.content.Intent data) {
-        super.onActivityResult(req, res, data);
-        if (req != 77 || res != RESULT_OK || data == null || data.getData() == null) return;
-        new Thread(() -> {
-            try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(
-                    getContentResolver().openOutputStream(data.getData()))) {
-                File root = Launcher.saveDir(this);
-                java.util.Deque<File> stack = new java.util.ArrayDeque<>();
-                stack.push(root);
-                while (!stack.isEmpty()) {
-                    File f = stack.pop();
-                    File[] kids = f.listFiles();
-                    if (kids == null) continue;
-                    for (File k : kids) {
-                        if (k.isDirectory()) { stack.push(k); continue; }
-                        zos.putNextEntry(new java.util.zip.ZipEntry(
-                                root.toURI().relativize(k.toURI()).getPath()));
-                        java.nio.file.Files.copy(k.toPath(), zos);
-                        zos.closeEntry();
-                    }
-                }
-                Log.i("DevilMayCry5", "[ingame-options] save exported");
-            } catch (Exception e) {
-                Log.w("DevilMayCry5", "[ingame-options] save export failed: " + e);
-            }
-        }).start();
-    }
-
     /* Hardware gamepad: touch auto-hides while connected, returns on
        disconnect. No pad toggle option anywhere. */
     private boolean gamepadPresent() {
@@ -664,13 +441,6 @@ public class Dmc5Activity extends SDLActivity {
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int kc = event.getKeyCode();
         if (kc == KeyEvent.KEYCODE_BACK) {
-            if (optPanel != null && optPanel.getVisibility() == View.VISIBLE) {
-                if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                    if (padView != null) padView.setEditMode(false);
-                    optPanel.setVisibility(View.GONE);
-                }
-                return true;
-            }
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 long now = android.os.SystemClock.uptimeMillis();
                 if (now - lastBackMs < 2000) {
