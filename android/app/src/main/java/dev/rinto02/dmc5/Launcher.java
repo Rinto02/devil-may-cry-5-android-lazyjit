@@ -344,6 +344,24 @@ public class Launcher extends Activity {
         return btn;
     }
 
+    private Button panelButton(String text, Runnable action) {
+        Button btn = new Button(this);
+        btn.setText(text);
+        btn.setTextColor(Color.WHITE);
+        btn.setTypeface(Typeface.DEFAULT_BOLD);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        btn.setLetterSpacing(0.06f);
+        btn.setGravity(Gravity.CENTER);
+        btn.setAllCaps(true);
+        btn.setBackground(plate(false));
+        btn.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        lp.topMargin = dp(7);
+        btn.setLayoutParams(lp);
+        return btn;
+    }
+
     private void immersive() {
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -358,10 +376,10 @@ public class Launcher extends Activity {
     private LinearLayout panel(String titleText) {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(22), dp(20), dp(22), dp(20));
+        panel.setPadding(dp(18), dp(14), dp(18), dp(14));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(242, 6, 12, 20));
-        bg.setCornerRadius(0);
+        bg.setColor(Color.argb(150, 6, 14, 24));
+        bg.setCornerRadius(dp(14));
         bg.setStroke(dp(2), Color.rgb(70, 200, 225));
         panel.setBackground(bg);
         panel.setVisibility(View.GONE);
@@ -400,15 +418,12 @@ public class Launcher extends Activity {
 
         // OPTIONS panel: driver selection only + folder/pack import.
         LinearLayout optionsPanel = panel(getString(R.string.menu_options));
-        drvBtn = new Button(this);
-        drvBtn.setOnClickListener(v -> cycleDriver());
+        drvBtn = panelButton("", () -> cycleDriver());
         optionsPanel.addView(drvBtn);
         LinearLayout drvRow = new LinearLayout(this);
         drvRow.setOrientation(LinearLayout.HORIZONTAL);
-        importDrvBtn = new Button(this);
-        importDrvBtn.setText(R.string.btn_import_driver);
-        importDrvBtn.setOnClickListener(v -> pickDriver());
-        removeDrvBtn = new Button(this);
+        importDrvBtn = panelButton(getString(R.string.btn_import_driver), () -> pickDriver());
+        removeDrvBtn = panelButton(getString(R.string.btn_remove_driver), () -> {});
         removeDrvBtn.setText(R.string.btn_remove_driver);
         removeDrvBtn.setOnClickListener(v -> {
             SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -423,28 +438,28 @@ public class Launcher extends Activity {
         drvRow.addView(importDrvBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         drvRow.addView(removeDrvBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         optionsPanel.addView(drvRow);
-        importBtn = new Button(this);
+        importBtn = panelButton(getString(R.string.btn_import_folder), () -> pickFolder());
         importBtn.setText(R.string.btn_import_folder);
         importBtn.setOnClickListener(v -> pickFolder());
         optionsPanel.addView(importBtn);
-        packBtn = new Button(this);
+        packBtn = panelButton(getString(R.string.btn_import_pack), () -> pickPack());
         packBtn.setText(R.string.btn_import_pack);
         packBtn.setOnClickListener(v -> pickPack());
         optionsPanel.addView(packBtn);
-        cancelBtn = new Button(this);
+        cancelBtn = panelButton(getString(R.string.btn_cancel), () -> { if (importer != null) importer.cancel(); });
         cancelBtn.setText(R.string.btn_cancel);
         cancelBtn.setVisibility(View.GONE);
         cancelBtn.setOnClickListener(v -> { if (importer != null) importer.cancel(); });
         optionsPanel.addView(cancelBtn);
-        Button exportSaveBtn = new Button(this);
+        Button exportSaveBtn = panelButton("EXPORT SAVE", () -> exportSave());
         exportSaveBtn.setText("EXPORT SAVE");
         exportSaveBtn.setOnClickListener(v -> exportSave());
         optionsPanel.addView(exportSaveBtn);
-        Button importSaveBtn = new Button(this);
+        Button importSaveBtn = panelButton("IMPORT SAVE", () -> pickSaveImport());
         importSaveBtn.setText("IMPORT SAVE");
         importSaveBtn.setOnClickListener(v -> pickSaveImport());
         optionsPanel.addView(importSaveBtn);
-        Button deleteSaveBtn = new Button(this);
+        Button deleteSaveBtn = panelButton("DELETE SAVE", () -> {});
         deleteSaveBtn.setText("DELETE SAVE");
         deleteSaveBtn.setOnClickListener(v -> {
             if ("DELETE SAVE".equals(deleteSaveBtn.getText().toString())) {
@@ -458,7 +473,7 @@ public class Launcher extends Activity {
             }
         });
         optionsPanel.addView(deleteSaveBtn);
-        Button backBtn = new Button(this);
+        Button backBtn = panelButton("BACK", () -> optionsPanel.setVisibility(View.GONE));
         backBtn.setText("BACK");
         backBtn.setOnClickListener(v -> optionsPanel.setVisibility(View.GONE));
         optionsPanel.addView(backBtn);
@@ -473,7 +488,7 @@ public class Launcher extends Activity {
         logScroll.addView(logView);
         logsPanel.addView(logScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(150)));
-        exportLogBtn = new Button(this);
+        exportLogBtn = panelButton(getString(R.string.btn_export_log), () -> exportRuntimeLog());
         exportLogBtn.setText(R.string.btn_export_log);
         exportLogBtn.setOnClickListener(v -> exportRuntimeLog());
         logsPanel.addView(exportLogBtn);
@@ -525,8 +540,9 @@ public class Launcher extends Activity {
         root.addView(bar, barLp);
 
         for (LinearLayout p : new LinearLayout[] { optionsPanel, logsPanel, aboutPanel }) {
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(430),
-                    ViewGroup.LayoutParams.MATCH_PARENT, Gravity.RIGHT);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(360),
+                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+            lp.rightMargin = dp(28);
             root.addView(p, lp);
         }
 
