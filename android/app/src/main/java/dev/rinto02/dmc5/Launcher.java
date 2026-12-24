@@ -53,6 +53,14 @@ public class Launcher extends Activity {
     private android.os.ParcelFileDescriptor packFd;
     private GameImporter importer;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    static native int nativeGpuPercent();
+    private static boolean nativeLoaded = false;
+    static synchronized boolean loadNativeForStats() {
+        if (nativeLoaded) return true;
+        try { System.loadLibrary("SDL3"); System.loadLibrary("main"); nativeLoaded = true; }
+        catch (Throwable e) { nativeLoaded = false; }
+        return nativeLoaded;
+    }
 
     /** All mounted app-specific game directories (internal + removable SD cards). */
     static List<File> allImportDirs(Activity a) {
@@ -154,7 +162,8 @@ public class Launcher extends Activity {
     private void updateSettingButtons() {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
         VulkanDriverManager.CustomDriver cd0 = VulkanDriverManager.findSelected(this, p);
-        drvBtn.setText("< " + (cd0 != null ? cd0.name : driverLabel(p)) + " >");
+        String drvName = cd0 != null ? cd0.name.replaceFirst("^Mesa\\s+", "").replaceFirst("-(20\\d\\d).*$", "") : driverLabel(p);
+        drvBtn.setText("< " + drvName + " >");
         drvBtn.setSingleLine(true);
         drvBtn.setEllipsize(null);
         drvBtn.setPadding(dp(6), 0, dp(6), 0);
@@ -399,11 +408,11 @@ public class Launcher extends Activity {
     private LinearLayout panel(String titleText) {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16), dp(12), dp(16), dp(10));
+        panel.setPadding(dp(14), dp(8), dp(14), dp(6));
         TextView t = new TextView(this);
         t.setText("\u2766  " + titleText.toUpperCase(Locale.US));
         t.setTextColor(Color.WHITE);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setLetterSpacing(0.18f);
         panel.addView(t);
@@ -411,7 +420,7 @@ public class Launcher extends Activity {
         divider.setBackgroundColor(Color.argb(200, 220, 45, 70));
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        dlp.topMargin = dp(8); dlp.bottomMargin = dp(6);
+        dlp.topMargin = dp(5); dlp.bottomMargin = dp(3);
         panel.addView(divider, dlp);
         return panel;
     }
@@ -421,7 +430,7 @@ public class Launcher extends Activity {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(dp(14), dp(2), dp(8), dp(2));
+        r.setPadding(dp(12), dp(1), dp(6), dp(1));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Color.argb(170, 6, 8, 14));
         bg.setCornerRadius(dp(3));
@@ -430,18 +439,18 @@ public class Launcher extends Activity {
         TextView t = new TextView(this);
         t.setText(label.toUpperCase(Locale.US));
         t.setTextColor(Color.rgb(225, 244, 250));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         t.setLetterSpacing(0.08f);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setSingleLine(true);
-        r.addView(t, new LinearLayout.LayoutParams(dp(118), ViewGroup.LayoutParams.WRAP_CONTENT));
+        r.addView(t, new LinearLayout.LayoutParams(dp(112), ViewGroup.LayoutParams.WRAP_CONTENT));
         chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         chip.setSingleLine(true);
         chip.setEllipsize(null);
-        chip.setLayoutParams(new LinearLayout.LayoutParams(0, dp(36), 1f));
+        chip.setLayoutParams(new LinearLayout.LayoutParams(0, dp(28), 1f));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-        lp.topMargin = dp(6);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
+        lp.topMargin = dp(4);
         r.setLayoutParams(lp);
         r.addView(chip);
         return r;
@@ -451,11 +460,11 @@ public class Launcher extends Activity {
         LinearLayout f = new LinearLayout(this);
         f.setOrientation(LinearLayout.HORIZONTAL);
         f.setGravity(Gravity.CENTER_VERTICAL);
-        f.setPadding(dp(4), dp(8), dp(4), 0);
+        f.setPadding(dp(4), dp(5), dp(4), 0);
         if (back != null) {
             Button b = panelButton("\u2190 BACK", back);
             b.setBackground(plate(true));
-            b.setLayoutParams(new LinearLayout.LayoutParams(dp(110), dp(38)));
+            b.setLayoutParams(new LinearLayout.LayoutParams(dp(104), dp(32)));
             f.addView(b);
         }
         TextView t = new TextView(this);
@@ -534,20 +543,6 @@ public class Launcher extends Activity {
         fpsBtn = panelButton("", () -> cyclePref("fps_cap",
                 new String[]{"30", "60", "90", "120", "0"}));
         optRows.addView(row("FPS Cap", fpsBtn));
-        importDrvBtn = panelButton("Import", () -> pickDriver());
-        optRows.addView(row(getString(R.string.btn_import_driver), importDrvBtn));
-        removeDrvBtn = panelButton("Remove", () -> {
-            SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-            VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
-            if (cd != null) {
-                VulkanDriverManager.remove(this, cd.id);
-                p.edit().putString(VulkanDriverManager.PREF_DRIVER_MODE, "auto").apply();
-                updateSettingButtons();
-                status.setText(R.string.drv_removed);
-            }
-        });
-        removeDrvRow = row(getString(R.string.btn_remove_driver), removeDrvBtn);
-        optRows.addView(removeDrvRow);
         importBtn = panelButton("Choose", () -> pickFolder());
         optRows.addView(row(getString(R.string.btn_import_folder), importBtn));
         packBtn = panelButton("Choose", () -> pickPack());
@@ -605,7 +600,24 @@ public class Launcher extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         });
         optRows.addView(row("Layout Editor", layoutBtn));
+        importDrvBtn = panelButton("Import", () -> pickDriver());
+        optRows.addView(row(getString(R.string.btn_import_driver), importDrvBtn));
+        removeDrvBtn = panelButton("Remove", () -> {
+            SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+            VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
+            if (cd != null) {
+                VulkanDriverManager.remove(this, cd.id);
+                p.edit().putString(VulkanDriverManager.PREF_DRIVER_MODE, "auto").apply();
+                updateSettingButtons();
+                status.setText(R.string.drv_removed);
+            }
+        });
+        removeDrvRow = row(getString(R.string.btn_remove_driver), removeDrvBtn);
+        optRows.addView(removeDrvRow);
         ScrollView optScroll = new ScrollView(this);
+        optScroll.setVerticalScrollBarEnabled(true);
+        optScroll.setScrollbarFadingEnabled(false);
+        optScroll.setFillViewport(true);
         optScroll.addView(optRows);
         optionsPanel.addView(optScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -988,7 +1000,10 @@ public class Launcher extends Activity {
         private int frameCount = 0; private long frameStart = 0;
         private final Handler h = new Handler(Looper.getMainLooper());
         StatsPanelView(android.content.Context c) { super(c); setClickable(false); }
+        private boolean started = false;
+        @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); start(); }
         void start() {
+            if (started) return; started = true;
             frameStart = android.os.SystemClock.uptimeMillis();
             android.view.Choreographer.getInstance().postFrameCallback(new android.view.Choreographer.FrameCallback() {
                 @Override public void doFrame(long t) {
@@ -1000,7 +1015,7 @@ public class Launcher extends Activity {
                         fpsHist.addLast((float) fps);
                         while (fpsHist.size() > 24) fpsHist.removeFirst();
                     }
-                    if (isAttachedToWindow()) android.view.Choreographer.getInstance().postFrameCallback(this);
+                    android.view.Choreographer.getInstance().postFrameCallback(this);
                 }
             });
             h.post(new Runnable() {
@@ -1009,9 +1024,17 @@ public class Launcher extends Activity {
             new Thread(() -> {
                 while (true) {
                     try {
-                        long t0 = System.currentTimeMillis();
-                        boolean ok = java.net.InetAddress.getByName("8.8.8.8").isReachable(2000);
-                        ping = ok ? (int) (System.currentTimeMillis() - t0) : -1;
+                        int best = -1;
+                        for (String[] ep : new String[][]{{"8.8.8.8","53"},{"1.1.1.1","443"}}) {
+                            try (java.net.Socket sk = new java.net.Socket()) {
+                                long t0 = System.currentTimeMillis();
+                                sk.connect(new java.net.InetSocketAddress(ep[0], Integer.parseInt(ep[1])), 2000);
+                                int ms = (int) Math.max(1, System.currentTimeMillis() - t0);
+                                if (best < 0 || ms < best) best = ms;
+                                break;
+                            } catch (Throwable ignored) { }
+                        }
+                        ping = best;
                     } catch (Throwable e) { ping = -1; }
                     try { Thread.sleep(5000); } catch (Throwable e) { return; }
                 }
@@ -1041,23 +1064,30 @@ public class Launcher extends Activity {
         }
         private void poll() {
             try {
-                String line = readLine("/proc/stat");
+                String line = readLine("/proc/self/stat");
                 if (line != null) {
-                    String[] f = line.trim().split("\\s+");
-                    long total = 0; for (int i = 1; i < f.length; i++) total += Long.parseLong(f[i]);
-                    long idle = Long.parseLong(f[4]) + Long.parseLong(f[5]);
-                    if (lastCpuTotal >= 0 && total > lastCpuTotal)
-                        cpu = (int) Math.max(0, Math.min(100, 100 - (idle - lastCpuIdle) * 100 / (total - lastCpuTotal)));
-                    lastCpuTotal = total; lastCpuIdle = idle;
+                    String[] f = line.substring(line.lastIndexOf(')') + 2).split(" ");
+                    long ticks = Long.parseLong(f[11]) + Long.parseLong(f[12]);
+                    long nowMs = android.os.SystemClock.uptimeMillis();
+                    if (lastCpuTotal >= 0 && nowMs > lastCpuIdle)
+                        cpu = (int) Math.max(0, Math.min(100,
+                            (ticks - lastCpuTotal) * 10.0 / (nowMs - lastCpuIdle)
+                            / Runtime.getRuntime().availableProcessors() * 100));
+                    lastCpuTotal = ticks; lastCpuIdle = nowMs;
                 }
             } catch (Throwable ignored) { }
             gpu = -1;
-            for (String path : new String[]{"/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage",
-                    "/sys/class/kgsl/kgsl-3d0/devfreq/gpu_load", "/sys/kernel/gpu/gpu_busy"}) {
-                String v = readLine(path);
-                if (v == null) continue;
-                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)").matcher(v);
-                if (m.find()) { gpu = Math.max(0, Math.min(100, Integer.parseInt(m.group(1)))); break; }
+            try {
+                if (loadNativeForStats()) gpu = nativeGpuPercent();
+            } catch (Throwable ignored) { gpu = -1; }
+            if (gpu < 0) {
+                for (String path : new String[]{"/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage",
+                        "/sys/class/kgsl/kgsl-3d0/devfreq/gpu_load", "/sys/kernel/gpu/gpu_busy"}) {
+                    String v = readLine(path);
+                    if (v == null) continue;
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)").matcher(v);
+                    if (m.find()) { gpu = Math.max(0, Math.min(100, Integer.parseInt(m.group(1)))); break; }
+                }
             }
             cpuT = zoneTemp("cpu"); gpuT = zoneTemp("gpu");
             try {

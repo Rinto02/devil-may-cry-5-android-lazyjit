@@ -364,6 +364,12 @@ static int gpu_busy_percent(void)
 extern void w64_jit_stats(uint64_t *compiled_out, uint64_t *cached_out) __attribute__((weak));
 extern uint64_t hp_native_present_count(void) __attribute__((weak));
 
+JNIEXPORT jint JNICALL Java_dev_rinto02_dmc5_Launcher_nativeGpuPercent(JNIEnv *env, jclass cls)
+{
+    (void)env; (void)cls;
+    return (jint)gpu_busy_percent();
+}
+
 JNIEXPORT jlongArray JNICALL Java_dev_rinto02_dmc5_Dmc5Activity_nativeBootStats(JNIEnv *env, jclass cls)
 {
     (void)cls;
