@@ -202,11 +202,11 @@ public class PadView extends View {
             text.setTextSize(u * 0.34f); text.setColor(Color.WHITE);
             cv.drawText("LAYOUT EDITOR - drag buttons / joysticks", getWidth() / 2f, u * 0.75f, text);
             if (selected != -99) {
-                RectF r = selected >= 0 ? btns[selected].r
+                RectF sel = selected >= 0 ? btns[selected].r
                         : selected == -1 ? new RectF(stickCx - stickR, stickCy - stickR, stickCx + stickR, stickCy + stickR)
                         : new RectF(rsCx - rsR, rsCy - rsR, rsCx + rsR, rsCy + rsR);
                 stroke.setColor(Color.YELLOW); stroke.setStrokeWidth(4f);
-                cv.drawRect(r, stroke);
+                cv.drawRect(sel, stroke);
             }
         }
     }
