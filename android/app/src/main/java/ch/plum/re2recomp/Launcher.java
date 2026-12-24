@@ -176,11 +176,11 @@ public class Launcher extends Activity {
 
     private void appendDiagnosticHeader(StringBuilder sb) {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        sb.append("=== Devil May Cry 5 Android (RE2-fork JIT) Diagnostic Header ===\n[dmc5-re2jit-v1] profile exe=DevilMayCry5.exe size=136837096 entry_rva=0x4492134 dx11=forced 1280x720 cap50\n");
+        sb.append("=== Devil May Cry 5 Android Diagnostic Header ===\n[dmc5-re2jit-v1] profile exe=DevilMayCry5.exe size=136837096 entry_rva=0x4492134 dx11=forced 1280x720 cap50\n");
         boolean hasAot = Re2Activity.hasBundledAot(this);
         sb.append("App: v").append(BuildConfig.VERSION_NAME)
           .append(" (code ").append(BuildConfig.VERSION_CODE)
-          .append(hasAot ? ", ARM64 AOT + Lazy JIT re2jit-v4" : (BuildConfig.LAZY_JIT ? ", Lazy JIT re2jit-v4" : ", AOT")).append(")\n");
+          .append(hasAot ? ", ARM64 AOT + Lazy JIT dmc5jit" : (BuildConfig.LAZY_JIT ? ", Lazy JIT dmc5jit" : ", AOT")).append(")\n");
         sb.append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
           .append(" (Android ").append(Build.VERSION.RELEASE).append(" / API ").append(Build.VERSION.SDK_INT);
         if (Build.VERSION.SDK_INT >= 31 && Build.SOC_MODEL != null && !Build.SOC_MODEL.isEmpty()) {
@@ -288,7 +288,7 @@ public class Launcher extends Activity {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("text/plain");
-        i.putExtra(Intent.EXTRA_TITLE, "re2-log-" + ts + ".txt");
+        i.putExtra(Intent.EXTRA_TITLE, "dmc5-log-" + ts + ".txt");
         try {
             startActivityForResult(i, EXPORT_LOG);
         } catch (Exception e) {

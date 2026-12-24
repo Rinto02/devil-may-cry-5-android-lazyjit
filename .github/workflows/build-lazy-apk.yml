@@ -1,6 +1,6 @@
-# Devil May Cry 5 Android — RE2-fork Cranelift Lazy JIT APK (clean-room, zero game files).
+# Devil May Cry 5 Android — Cranelift Lazy JIT APK (clean-room, zero game files).
 # Upstream runtime: Snap888/resident-evil-2-android (MIT). No Wine/Proton/Box64.
-name: Build DMC5 RE2-Fork JIT APK
+name: Build Devil May Cry 5 Android APK
 
 on:
   push:
@@ -79,7 +79,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: devil-may-cry-5-android-re2jit-apk
+          name: devil-may-cry-5-android-apk
           path: |
             out/DevilMayCry5-Android-Lazy-*.apk
             out/SHA256SUMS.txt

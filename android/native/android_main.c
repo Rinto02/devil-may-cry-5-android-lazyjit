@@ -572,7 +572,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     w64_log("[diag] GPU: %s", re2GetDetectedGpu());
     w64_log("[diag] %s", re2GetVulkanDriverSummary());
     w64_log("[dmc5-re2jit-v1] profile exe=DevilMayCry5.exe size=136837096 sha256=1ba17bb03b4666be03e42fe04f214bea23898765a2d37934da73b045320ac6d5 entry_rva=0x4492134 dx11=forced");
-    w64_log("[diag] Render: %dx%d | Graphics: %s | FPS cap: %d | JIT: re2jit-v4 (RE2 fork)", g_sw, g_sh, preset, fps_cap);
+    w64_log("[diag] Render: %dx%d | Graphics: %s | FPS cap: %d | JIT: dmc5jit", g_sw, g_sh, preset, fps_cap);
     w64_log("[diag] Game: %s | User: %s | Saves: %s", w64_gamedir, w64_userdir,
             getenv("W64_SAVEDIR") ? getenv("W64_SAVEDIR") : "(default)");
     {
@@ -580,7 +580,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
         snprintf(diagp, sizeof diagp, "%s/last_diag.txt", w64_userdir);
         FILE *df = fopen(diagp, "w");
         if (df) {
-            fprintf(df, "GPU: %s\n%s\nRender: %dx%d | Graphics: %s | FPS: %d | JIT: re2jit-v4\n",
+            fprintf(df, "GPU: %s\n%s\nRender: %dx%d | Graphics: %s | FPS: %d | JIT: dmc5jit\n",
                     re2GetDetectedGpu(), re2GetVulkanDriverSummary(), g_sw, g_sh, preset, fps_cap);
             fclose(df);
         }
