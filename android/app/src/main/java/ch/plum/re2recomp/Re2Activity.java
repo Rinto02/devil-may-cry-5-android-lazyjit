@@ -35,6 +35,28 @@ public class Re2Activity extends SDLActivity {
     private PadView padView;
     private TextView hudView;
     private long hudLastPresents = -1, hudLastTime = 0;
+    private boolean hudKgslLogged = false;
+    /* Adreno KGSL counters, readable without root on many devices; -1 = unavailable, never faked. */
+    private int hudGpuPercent() {
+        String[] paths = {"/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage",
+                          "/sys/class/kgsl/kgsl-3d0/devfreq/gpu_load",
+                          "/sys/kernel/gpu/gpu_busy"};
+        for (String path : paths) {
+            try {
+                java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(path));
+                String line = r.readLine(); r.close();
+                if (line == null) continue;
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\d+)").matcher(line);
+                if (m.find()) {
+                    int v = Integer.parseInt(m.group(1));
+                    if (!hudKgslLogged) { hudKgslLogged = true; Log.i("DevilMayCry5", "[hud] kgsl available path=" + path); }
+                    return Math.max(0, Math.min(100, v));
+                }
+            } catch (Throwable ignored) { }
+        }
+        if (!hudKgslLogged) { hudKgslLogged = true; Log.i("DevilMayCry5", "[hud] kgsl unavailable, fps only"); }
+        return -1;
+    }
     private final Handler hudHandler = new Handler(Looper.getMainLooper());
     private final Runnable hudPoll = new Runnable() {
         @Override public void run() {
@@ -46,7 +68,10 @@ public class Re2Activity extends SDLActivity {
                     if (hudLastPresents >= 0 && now > hudLastTime) {
                         double dt = (now - hudLastTime) / 1e9;
                         double fps = (st[2] - hudLastPresents) / dt;
-                        hudView.setText(String.format(java.util.Locale.US, "%.0f", fps));
+                        int gpu = hudGpuPercent();
+                        hudView.setText(gpu >= 0
+                            ? String.format(java.util.Locale.US, "%.0f  GPU %d%%", fps, gpu)
+                            : String.format(java.util.Locale.US, "%.0f", fps));
                     }
                     hudLastPresents = st[2]; hudLastTime = now;
                 }
