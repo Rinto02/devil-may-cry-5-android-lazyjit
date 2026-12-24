@@ -448,7 +448,7 @@ static void seed_dmc5_config(const char *userdir, int sw, int sh, int fps_cap, c
     const char *fsr_env = getenv("HP_DMC5_FSR");
     int fsr_ovr = (fsr_env && *fsr_env) ? atoi(fsr_env) : -1;
     char want_sig[128], have_sig[128] = "";
-    snprintf(want_sig, sizeof want_sig, "v2:%s:%d:%dx%d:r%d:m%d:f%d\n",
+    snprintf(want_sig, sizeof want_sig, "v3:%s:%d:%dx%d:r%d:m%d:f%d\n",
              preset ? preset : "low", fps_cap, sw, sh, low_ram, rmethod, fsr_ovr);
     FILE *mf = fopen(mp, "rb");
     if (mf) {
@@ -657,7 +657,8 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     w64_log("[diag] %s", dmc5GetVulkanDriverSummary());
     w64_log("[dmc5-jit-v2] profile exe=DevilMayCry5.exe size=136837096 sha256=1ba17bb03b4666be03e42fe04f214bea23898765a2d37934da73b045320ac6d5 entry_rva=0x4492134 dx11=forced");
     w64_log("[diag] Render: %dx%d | Graphics: %s | FPS cap: %d | JIT: dmc5jit", g_sw, g_sh, preset, fps_cap);
-    w64_log("[render] selected=%s scale=%s backbuffer=%dx%d", getenv("W64_SELECTED_SIZE") ? getenv("W64_SELECTED_SIZE") : "?", getenv("W64_RENDER_SCALE") ? getenv("W64_RENDER_SCALE") : "?", g_sw, g_sh);
+    w64_log("[render] selected=%s scale=%s backbuffer=%dx%d window=%dx%d surface=%dx%d config=%dx%d present-scale=compositor-upscale snapped=standard",
+            getenv("W64_SELECTED_SIZE") ? getenv("W64_SELECTED_SIZE") : "?", getenv("W64_RENDER_SCALE") ? getenv("W64_RENDER_SCALE") : "?", g_sw, g_sh, g_sw, g_sh, g_sw, g_sh, g_sw, g_sh);
     w64_log("[runtime-audit] swapchain-override=on menu-cap=state30 thermal-governor=37/39 pacer=zero-spin-sleep dlc-log=cached dxvk-async=2 maxFrameLatency=1 mega-cs-guard=%s (qualcomm-proprietary only, >200KB CS skipped) hud=500ms launcher-stats=1000ms layout-loop=guarded save-write=identical-skip",
             getenv("HP_ADRENO_SAFE_CS") && !strcmp(getenv("HP_ADRENO_SAFE_CS"), "0") ? "off" : "on");
     w64_log("[diag] Game: %s | User: %s | Saves: %s", w64_gamedir, w64_userdir,

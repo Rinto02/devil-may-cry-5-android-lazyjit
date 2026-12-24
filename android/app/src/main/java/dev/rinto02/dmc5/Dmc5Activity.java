@@ -388,12 +388,27 @@ public class Dmc5Activity extends SDLActivity {
             if (scale != 100 && scale != 85 && scale != 70) scale = 85;
             /* Render Scale: internal backbuffer = selected x scale (GPU pressure
                down ~28% at 85, ~51% at 70 vs selected; compositor upscales). */
-            int sw = Math.max(320, (selW * scale / 100) & ~1);
-            int sh = Math.max(180, (selH * scale / 100) & ~1);
+            int rawW = Math.max(320, (selW * scale / 100) & ~1);
+            int rawH = Math.max(180, (selH * scale / 100) & ~1);
+            /* Snap to a standard display mode the game enumerates. A raw
+               1360x764 backbuffer is not in RE Engine's resolution list, so
+               the game kept a 1920x1080 viewport and the splash/game image
+               was zoomed and cropped bottom-right (v0.4.6 screenshot).
+               Nearest standard 16:9 mode (1600x900@85 -> 1366x768) keeps
+               window/config/swapchain/viewport all the same size. */
+            int[][] std = {{640,360},{800,450},{854,480},{960,540},{1024,576},
+                    {1152,648},{1280,720},{1366,768},{1600,900},{1920,1080}};
+            int sw = rawW, sh = rawH; long best = Long.MAX_VALUE;
+            for (int[] m : std) {
+                if (m[0] > selW || m[1] > selH) continue;
+                long d = Math.abs((long)m[0]*m[1] - (long)rawW*rawH);
+                if (d < best) { best = d; sw = m[0]; sh = m[1]; }
+            }
             nativeSetenv("W64_RENDER_SCALE", String.valueOf(scale));
             nativeSetenv("W64_SELECTED_SIZE", selW + "x" + selH);
             Log.i("DevilMayCry5", "[render] selected " + selW + "x" + selH + " scale=" + scale
-                    + " backbuffer " + sw + "x" + sh + " res_mode=" + resMode);
+                    + " backbuffer " + sw + "x" + sh + " raw=" + rawW + "x" + rawH
+                    + " snapped=standard res_mode=" + resMode);
             mSurface.setLayoutParams(new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             mSurface.getHolder().setFixedSize(sw, sh);
             nativeSetenv("W64_RENDER_SIZE", sw + "x" + sh);

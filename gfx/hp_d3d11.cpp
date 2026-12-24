@@ -35,7 +35,7 @@ extern "C" HRESULT WINAPI D3D11CreateDevice(IDXGIAdapter*, D3D_DRIVER_TYPE, HMOD
 extern "C" HRESULT WINAPI CreateDXGIFactory1(REFIID, void**);
 
 namespace {
-enum { NK_GENERIC = 1, NK_CLEAR_DSV, NK_SET_MINLOD, NK_GET_MINLOD, NK_PRESENT, NK_PRESENT1, NK_CREATE_SC, NK_CREATE_SC_HWND, NK_RESIZE_BUFFERS, NK_REG4, NK_REG8, NK_DESC_FIRST = 16,
+enum { NK_GENERIC = 1, NK_CLEAR_DSV, NK_SET_MINLOD, NK_GET_MINLOD, NK_PRESENT, NK_PRESENT1, NK_CREATE_SC, NK_CREATE_SC_HWND, NK_RESIZE_BUFFERS, NK_REG4, NK_REG8, NK_VIEWPORT, NK_DESC_FIRST = 16,
        NK_TR_MAP = 40, NK_TR_UPD, NK_TR_UPD1, NK_TR_DI, NK_TR_D, NK_TR_DII, NK_TR_DIN, NK_TEX2D, NK_TEX1D, NK_TEX3D, NK_BUF };
 enum { D_ADAPTER, D_ADAPTER1, D_ADAPTER2, D_ADAPTER3, D_OUTPUT, D_OUTPUT1 };
 
@@ -391,6 +391,7 @@ extern "C" int hp_native_classify(void* self, uint64_t fn) {
         { vidx(&ID3D11DeviceContext::ClearDepthStencilView), NK_CLEAR_DSV },
         { vidx(&ID3D11DeviceContext::SetResourceMinLOD), NK_SET_MINLOD },
         { vidx(&ID3D11DeviceContext::GetResourceMinLOD), NK_GET_MINLOD },
+        { vidx(&ID3D11DeviceContext::RSSetViewports), NK_VIEWPORT },
     };
     static const Slot adapter[] = {
         { vidx(&IDXGIAdapter::GetDesc), NK_DESC_FIRST + D_ADAPTER },
@@ -418,7 +419,7 @@ extern "C" int hp_native_classify(void* self, uint64_t fn) {
                 output[0].idx, output[1].idx);
     }
     int k;
-    if ((k = probe<ID3D11DeviceContext>(self, fn, ctx, 3))) return k;
+    if ((k = probe<ID3D11DeviceContext>(self, fn, ctx, 4))) return k;
     if (getenv("HP_TEXLOG") || getenv("HP_RESLOG")) {
         static const Slot dev[] = {
             { vidx(&ID3D11Device::CreateTexture2D), NK_TEX2D }, { vidx(&ID3D11Device::CreateTexture1D), NK_TEX1D },
@@ -468,7 +469,6 @@ extern "C" int hp_native_classify(void* self, uint64_t fn) {
         { vidx(&ID3D11DeviceContext::OMSetBlendState), NK_REG4 },
         { vidx(&ID3D11DeviceContext::OMSetDepthStencilState), NK_REG4 },
         { vidx(&ID3D11DeviceContext::RSSetState), NK_REG4 },
-        { vidx(&ID3D11DeviceContext::RSSetViewports), NK_REG4 },
         { vidx(&ID3D11DeviceContext::RSSetScissorRects), NK_REG4 },
         { vidx(&ID3D11DeviceContext::ClearRenderTargetView), NK_REG4 },
         { vidx(&ID3D11DeviceContext::CopyResource), NK_REG4 },

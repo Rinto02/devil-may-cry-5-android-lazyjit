@@ -28,7 +28,7 @@ int32_t hp_d3d11_create_device(void *adapter, uint32_t driver, uint32_t flags, c
                                uint32_t sdk, void **device, void *level, void **context);
 int32_t hp_dxgi_create_factory(uint32_t flags, const void *riid, void **out);
 
-enum { NK_UNKNOWN = 0, NK_GENERIC, NK_CLEAR_DSV, NK_SET_MINLOD, NK_GET_MINLOD, NK_PRESENT, NK_PRESENT1, NK_CREATE_SC, NK_CREATE_SC_HWND, NK_RESIZE_BUFFERS, NK_REG4, NK_REG8, NK_DESC_FIRST = 16 };
+enum { NK_UNKNOWN = 0, NK_GENERIC, NK_CLEAR_DSV, NK_SET_MINLOD, NK_GET_MINLOD, NK_PRESENT, NK_PRESENT1, NK_CREATE_SC, NK_CREATE_SC_HWND, NK_RESIZE_BUFFERS, NK_REG4, NK_REG8, NK_VIEWPORT, NK_DESC_FIRST = 16 };
 
 /* ---- native images: code ranges (call targets) and own range (vtables) ----
  * DMC5 crash 2026-12-24: guest dispatched to a host address outside libmain.so
@@ -254,6 +254,22 @@ void w64_native_call(CPU *c, uint64_t fn)
         w64_log("[dxgi] CreateSwapChainForHwnd %#llx: %ux%u fmt %u, %u buffers, scaling %u, effect %u, flags %#x, fullscreen desc %s windowed %u (game asked %ux%u)",
                 (unsigned long long)A(2), rd32(A(3)), rd32(A(3) + 4), rd32(A(3) + 8), rd32(A(3) + 24), rd32(A(3) + 28),
                 rd32(A(3) + 32), rd32(A(3) + 40), A(4) ? "yes" : "no", A(4) ? rd32(A(4) + 16) : 1, gw, gh);
+        goto generic; }
+    case NK_VIEWPORT: {         /* (this, count, D3D11_VIEWPORT*) log-only proof */
+        static unsigned vp_logged; static float vp_maxw, vp_maxh;
+        unsigned n = AU(1);
+        if (A(2) && n && n <= 16) {
+            float x, y, w, h;
+            memcpy(&x, AP(2), 4); memcpy(&y, (char*)AP(2)+4, 4);
+            memcpy(&w, (char*)AP(2)+8, 4); memcpy(&h, (char*)AP(2)+12, 4);
+            if (vp_logged < 24 || w > vp_maxw || h > vp_maxh) {
+                if (w > vp_maxw) vp_maxw = w;
+                if (h > vp_maxh) vp_maxh = h;
+                vp_logged++;
+                w64_log("[render] viewport n=%u x=%.0f y=%.0f w=%.0f h=%.0f backbuffer=%s",
+                        n, x, y, w, h, getenv("W64_RENDER_SIZE") ? getenv("W64_RENDER_SIZE") : "?");
+            }
+        }
         goto generic; }
     case NK_RESIZE_BUFFERS: {   /* (this, count, w, h, fmt, flags) */
         unsigned bw = 0, bh = 0;
