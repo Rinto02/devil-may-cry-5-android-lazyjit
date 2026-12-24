@@ -448,7 +448,7 @@ static void seed_dmc5_config(const char *userdir, int sw, int sh, int fps_cap, c
     const char *fsr_env = getenv("HP_DMC5_FSR");
     int fsr_ovr = (fsr_env && *fsr_env) ? atoi(fsr_env) : -1;
     char want_sig[128], have_sig[128] = "";
-    snprintf(want_sig, sizeof want_sig, "v3:%s:%d:%dx%d:r%d:m%d:f%d\n",
+    snprintf(want_sig, sizeof want_sig, "v4:%s:%d:%dx%d:r%d:m%d:f%d\n",
              preset ? preset : "low", fps_cap, sw, sh, low_ram, rmethod, fsr_ovr);
     FILE *mf = fopen(mp, "rb");
     if (mf) {
@@ -456,7 +456,11 @@ static void seed_dmc5_config(const char *userdir, int sw, int sh, int fps_cap, c
         have_sig[n] = 0;
         fclose(mf);
     }
-    if (access(p, F_OK) == 0 && strcmp(have_sig, want_sig) == 0) return;
+    /* Reseed EVERY launch (v0.4.8): the game rewrites dmc5config.ini on exit
+     * with the resolution it thinks it ran (1920x1080 leak -> viewport zoom),
+     * and the old sig-match early return then kept that overwritten config.
+     * Launcher Options are the source of truth, so always rewrite ours. */
+    (void)have_sig;
 
     int res_idx = 0;
     for (int i = 0, mw = 0, mh = 0; w64_user32_mode(i, &mw, &mh); i++) {
@@ -548,6 +552,7 @@ static void seed_dmc5_config(const char *userdir, int sw, int sh, int fps_cap, c
     if (mf) { fputs(want_sig, mf); fclose(mf); }
     w64_log("[dmc5-jit-v2] wrote dmc5config.ini (DX11 Borderless %dx%d, graphics=%s, %d fps, rmethod=%d, fsr=%d, tex=%d, low_ram=%d)",
             sw, sh, preset ? preset : "low", fps_cap, rmethod, fsr, tex, low_ram);
+    w64_log("[config] NormalWindowResolution=%d,%d PCResolution=%d (mode-list index) reseeded-every-launch", sw, sh, res_idx);
 }
 
 __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])

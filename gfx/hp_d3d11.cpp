@@ -35,7 +35,7 @@ extern "C" HRESULT WINAPI D3D11CreateDevice(IDXGIAdapter*, D3D_DRIVER_TYPE, HMOD
 extern "C" HRESULT WINAPI CreateDXGIFactory1(REFIID, void**);
 
 namespace {
-enum { NK_GENERIC = 1, NK_CLEAR_DSV, NK_SET_MINLOD, NK_GET_MINLOD, NK_PRESENT, NK_PRESENT1, NK_CREATE_SC, NK_CREATE_SC_HWND, NK_RESIZE_BUFFERS, NK_REG4, NK_REG8, NK_VIEWPORT, NK_DESC_FIRST = 16,
+enum { NK_GENERIC = 1, NK_CLEAR_DSV, NK_SET_MINLOD, NK_GET_MINLOD, NK_PRESENT, NK_PRESENT1, NK_CREATE_SC, NK_CREATE_SC_HWND, NK_RESIZE_BUFFERS, NK_REG4, NK_REG8, NK_VIEWPORT, NK_SCISSOR, NK_OM_RT, NK_SC_GETDESC, NK_DESC_FIRST = 16,
        NK_TR_MAP = 40, NK_TR_UPD, NK_TR_UPD1, NK_TR_DI, NK_TR_D, NK_TR_DII, NK_TR_DIN, NK_TEX2D, NK_TEX1D, NK_TEX3D, NK_BUF };
 enum { D_ADAPTER, D_ADAPTER1, D_ADAPTER2, D_ADAPTER3, D_OUTPUT, D_OUTPUT1 };
 
@@ -386,12 +386,42 @@ extern "C" uint64_t hp_native_trace(int kind, uint64_t fn, const uint64_t* a) {
     return call();
 }
 
+// Size of the texture behind an RTV (cached: OMSetRenderTargets is per-pass hot).
+// Lets viewport/scissor scaling apply only to backbuffer-sized targets.
+extern "C" int hp_native_rt_size(void* rtv, unsigned* w, unsigned* h) {
+    if (w) *w = 0;
+    if (h) *h = 0;
+    if (!rtv) return 0;
+    static std::mutex mu;
+    static void* last = nullptr;
+    static unsigned lw = 0, lh = 0;
+    std::lock_guard<std::mutex> l(mu);
+    if (rtv == last) { if (w) *w = lw; if (h) *h = lh; return lw && lh; }
+    ID3D11Resource* res = nullptr;
+    static_cast<ID3D11RenderTargetView*>(rtv)->GetResource(&res);
+    if (!res) return 0;
+    ID3D11Texture2D* tex = nullptr;
+    HRESULT hr = res->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&tex));
+    res->Release();
+    if (FAILED(hr) || !tex) return 0;
+    D3D11_TEXTURE2D_DESC d{};
+    tex->GetDesc(&d);
+    tex->Release();
+    last = rtv; lw = d.Width; lh = d.Height;
+    if (w) *w = lw;
+    if (h) *h = lh;
+    return lw && lh;
+}
+
 extern "C" int hp_native_classify(void* self, uint64_t fn) {
     static const Slot ctx[] = {
         { vidx(&ID3D11DeviceContext::ClearDepthStencilView), NK_CLEAR_DSV },
         { vidx(&ID3D11DeviceContext::SetResourceMinLOD), NK_SET_MINLOD },
         { vidx(&ID3D11DeviceContext::GetResourceMinLOD), NK_GET_MINLOD },
         { vidx(&ID3D11DeviceContext::RSSetViewports), NK_VIEWPORT },
+        { vidx(&ID3D11DeviceContext::RSSetScissorRects), NK_SCISSOR },
+        { vidx(&ID3D11DeviceContext::OMSetRenderTargets), NK_OM_RT },
+        { vidx(&ID3D11DeviceContext1::OMSetRenderTargetsAndUnorderedAccessViews), NK_OM_RT },
     };
     static const Slot adapter[] = {
         { vidx(&IDXGIAdapter::GetDesc), NK_DESC_FIRST + D_ADAPTER },
@@ -407,6 +437,8 @@ extern "C" int hp_native_classify(void* self, uint64_t fn) {
         { vidx(&IDXGISwapChain::Present), NK_PRESENT },
         { vidx(&IDXGISwapChain1::Present1), NK_PRESENT1 },
         { vidx(&IDXGISwapChain::ResizeBuffers), NK_RESIZE_BUFFERS },
+        { vidx(&IDXGISwapChain::GetDesc), NK_SC_GETDESC },
+        { vidx(&IDXGISwapChain1::GetDesc1), NK_SC_GETDESC },
     };
     static const Slot factory[] = {
         { vidx(&IDXGIFactory::CreateSwapChain), NK_CREATE_SC },
@@ -419,7 +451,7 @@ extern "C" int hp_native_classify(void* self, uint64_t fn) {
                 output[0].idx, output[1].idx);
     }
     int k;
-    if ((k = probe<ID3D11DeviceContext>(self, fn, ctx, 4))) return k;
+    if ((k = probe<ID3D11DeviceContext>(self, fn, ctx, (int)(sizeof ctx / sizeof ctx[0])))) return k;
     if (getenv("HP_TEXLOG") || getenv("HP_RESLOG")) {
         static const Slot dev[] = {
             { vidx(&ID3D11Device::CreateTexture2D), NK_TEX2D }, { vidx(&ID3D11Device::CreateTexture1D), NK_TEX1D },
@@ -443,8 +475,8 @@ extern "C" int hp_native_classify(void* self, uint64_t fn) {
     if ((k = probe<IDXGIAdapter1>(self, fn, adapter, 2))) return k;
     if ((k = probe<IDXGIOutput6>(self, fn, output, 2))) return k;
     if ((k = probe<IDXGIOutput>(self, fn, output, 1))) return k;
-    if ((k = probe<IDXGISwapChain1>(self, fn, swap, 3))) return k;
-    if ((k = probe<IDXGISwapChain>(self, fn, swap, 3))) return k;
+    if ((k = probe<IDXGISwapChain1>(self, fn, swap, (int)(sizeof swap / sizeof swap[0])))) return k;
+    if ((k = probe<IDXGISwapChain>(self, fn, swap, (int)(sizeof swap / sizeof swap[0])))) return k;
     if ((k = probe<IDXGIFactory2>(self, fn, factory, 2))) return k;
     if ((k = probe<IDXGIFactory>(self, fn, factory, 1))) return k;
     // Fast register-only dispatch for hot ID3D11DeviceContext1 methods (avoids 10 guest stack reads/call)

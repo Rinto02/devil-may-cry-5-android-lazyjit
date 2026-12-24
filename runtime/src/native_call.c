@@ -28,7 +28,9 @@ int32_t hp_d3d11_create_device(void *adapter, uint32_t driver, uint32_t flags, c
                                uint32_t sdk, void **device, void *level, void **context);
 int32_t hp_dxgi_create_factory(uint32_t flags, const void *riid, void **out);
 
-enum { NK_UNKNOWN = 0, NK_GENERIC, NK_CLEAR_DSV, NK_SET_MINLOD, NK_GET_MINLOD, NK_PRESENT, NK_PRESENT1, NK_CREATE_SC, NK_CREATE_SC_HWND, NK_RESIZE_BUFFERS, NK_REG4, NK_REG8, NK_VIEWPORT, NK_DESC_FIRST = 16 };
+enum { NK_UNKNOWN = 0, NK_GENERIC, NK_CLEAR_DSV, NK_SET_MINLOD, NK_GET_MINLOD, NK_PRESENT, NK_PRESENT1, NK_CREATE_SC, NK_CREATE_SC_HWND, NK_RESIZE_BUFFERS, NK_REG4, NK_REG8, NK_VIEWPORT, NK_SCISSOR, NK_OM_RT, NK_SC_GETDESC, NK_DESC_FIRST = 16 };
+int hp_native_rt_size(void *rtv, unsigned *w, unsigned *h);            /* gfx/hp_d3d11.cpp */
+__thread unsigned w64_cur_rt_w, w64_cur_rt_h;   /* current OM render-target size, per render thread */
 
 /* ---- native images: code ranges (call targets) and own range (vtables) ----
  * DMC5 crash 2026-12-24: guest dispatched to a host address outside libmain.so
@@ -255,22 +257,82 @@ void w64_native_call(CPU *c, uint64_t fn)
                 (unsigned long long)A(2), rd32(A(3)), rd32(A(3) + 4), rd32(A(3) + 8), rd32(A(3) + 24), rd32(A(3) + 28),
                 rd32(A(3) + 32), rd32(A(3) + 40), A(4) ? "yes" : "no", A(4) ? rd32(A(4) + 16) : 1, gw, gh);
         goto generic; }
-    case NK_VIEWPORT: {         /* (this, count, D3D11_VIEWPORT*) log-only proof */
-        static unsigned vp_logged; static float vp_maxw, vp_maxh;
+    case NK_OM_RT: {            /* (this, numViews, RTVs*, DSV[, UAV...]) track current RT size */
+        unsigned w = 0, h = 0;
+        if (AU(1) && A(2)) {
+            uint64_t rtv = rd64(A(2));
+            if (rtv) hp_native_rt_size((void *)(uintptr_t)rtv, &w, &h);
+        }
+        /* thread-local current RT, read by viewport/scissor scaling below */
+        extern __thread unsigned w64_cur_rt_w, w64_cur_rt_h;
+        w64_cur_rt_w = w; w64_cur_rt_h = h;
+        goto generic; }
+    case NK_VIEWPORT:           /* (this, count, D3D11_VIEWPORT*) */
+    case NK_SCISSOR: {          /* (this, count, D3D11_RECT*) */
+        /* v0.4.8: game still sets a 1920x1080 viewport/scissor into the
+         * scaled backbuffer (1366x768), so the image zooms and crops
+         * bottom-right ("everything is large", splash + gameplay shots).
+         * Scale viewport/scissor down to the backbuffer, but ONLY when the
+         * current render target IS backbuffer-sized (final composite /
+         * splash): scene/shadow passes into larger internal RTs keep their
+         * full viewport. Unknown RT (no OMSetRenderTargets seen yet) falls
+         * back to a 16:9-aspect heuristic so square shadow viewports are
+         * never touched. Guest structs are copied, never mutated. */
+        static unsigned bw, bh; static int bb_init;
+        if (!bb_init) { bb_init = 1; const char *s = getenv("W64_RENDER_SIZE"); if (s) sscanf(s, "%ux%u", &bw, &bh); }
+        extern __thread unsigned w64_cur_rt_w, w64_cur_rt_h;
         unsigned n = AU(1);
-        if (A(2) && n && n <= 16) {
-            float x, y, w, h;
-            memcpy(&x, AP(2), 4); memcpy(&y, (char*)AP(2)+4, 4);
-            memcpy(&w, (char*)AP(2)+8, 4); memcpy(&h, (char*)AP(2)+12, 4);
-            if (vp_logged < 24 || w > vp_maxw || h > vp_maxh) {
-                if (w > vp_maxw) vp_maxw = w;
-                if (h > vp_maxh) vp_maxh = h;
-                vp_logged++;
-                w64_log("[render] viewport n=%u x=%.0f y=%.0f w=%.0f h=%.0f backbuffer=%s",
-                        n, x, y, w, h, getenv("W64_RENDER_SIZE") ? getenv("W64_RENDER_SIZE") : "?");
+        int rt_is_bb = bw && bh && w64_cur_rt_w == bw && w64_cur_rt_h == bh;
+        int rt_unknown = !w64_cur_rt_w && !w64_cur_rt_h;
+        if (bw && bh && A(2) && n && n <= 16 && (rt_is_bb || rt_unknown)) {
+            static __thread float vp_buf[16][6];
+            static __thread int32_t sc_buf[16][4];
+            static unsigned scaled_logged;
+            int any = 0;
+            for (unsigned i = 0; i < n; i++) {
+                if (kind == NK_VIEWPORT) {
+                    float v[6]; memcpy(v, (char *)AP(2) + i * 24, 24);
+                    if (v[2] > (float)bw || v[3] > (float)bh) {
+                        int aspect_ok = rt_is_bb || (v[3] > 0 && v[2] / v[3] > 1.6f && v[2] / v[3] < 1.95f);
+                        if (aspect_ok) {
+                            float sx = v[2] > (float)bw ? (float)bw / v[2] : 1.0f;
+                            float sy = v[3] > (float)bh ? (float)bh / v[3] : 1.0f;
+                            if (scaled_logged < 24) { scaled_logged++;
+                                w64_log("[render] viewport asked x=%.0f y=%.0f w=%.0f h=%.0f -> scaled x=%.0f y=%.0f w=%.0f h=%.0f backbuffer=%ux%u rt=%ux%u",
+                                        v[0], v[1], v[2], v[3], v[0]*sx, v[1]*sy, v[2]*sx, v[3]*sy, bw, bh, w64_cur_rt_w, w64_cur_rt_h); }
+                            v[0] *= sx; v[1] *= sy; v[2] *= sx; v[3] *= sy; any = 1;
+                        }
+                    }
+                    memcpy(vp_buf[i], v, 24);
+                } else {
+                    int32_t r[4]; memcpy(r, (char *)AP(2) + i * 16, 16);
+                    if (r[2] > (int32_t)bw || r[3] > (int32_t)bh) {
+                        float sx = r[2] > (int32_t)bw ? (float)bw / (float)r[2] : 1.0f;
+                        float sy = r[3] > (int32_t)bh ? (float)bh / (float)r[3] : 1.0f;
+                        if (scaled_logged < 24) { scaled_logged++;
+                            w64_log("[render] scissor asked %d,%d-%d,%d -> scaled %d,%d-%d,%d backbuffer=%ux%u rt=%ux%u",
+                                    r[0], r[1], r[2], r[3], (int)(r[0]*sx), (int)(r[1]*sy), (int)(r[2]*sx), (int)(r[3]*sy), bw, bh, w64_cur_rt_w, w64_cur_rt_h); }
+                        r[0] = (int32_t)(r[0] * sx); r[1] = (int32_t)(r[1] * sy);
+                        r[2] = (int32_t)(r[2] * sx); r[3] = (int32_t)(r[3] * sy); any = 1;
+                    }
+                    memcpy(sc_buf[i], r, 16);
+                }
             }
+            if (any) c->r8 = (uint64_t)(uintptr_t)(kind == NK_VIEWPORT ? (void *)vp_buf : (void *)sc_buf);
         }
         goto generic; }
+    case NK_SC_GETDESC: {       /* IDXGISwapChain::GetDesc / GetDesc1 (this, desc*) */
+        c->rax = ((ncall_t)(uintptr_t)fn)(A(0), A(1), A(2), A(3), A(4), A(5), A(6), A(7), A(8), A(9), A(10), A(11), A(12), A(13));
+        unsigned bw = 0, bh = 0;
+        const char *rsz = getenv("W64_RENDER_SIZE");
+        if (rsz) sscanf(rsz, "%ux%u", &bw, &bh);
+        if (bw && bh && A(1) && (rd32(A(1)) != bw || rd32(A(1) + 4) != bh)) {
+            static unsigned gd_logged;
+            if (gd_logged < 8) { gd_logged++;
+                w64_log("[dxgi] swapchain GetDesc %ux%u -> backbuffer %ux%u", rd32(A(1)), rd32(A(1) + 4), bw, bh); }
+            wr32(A(1), bw); wr32(A(1) + 4, bh);
+        }
+        break; }
     case NK_RESIZE_BUFFERS: {   /* (this, count, w, h, fmt, flags) */
         unsigned bw = 0, bh = 0;
         const char *rsz = getenv("W64_RENDER_SIZE");
