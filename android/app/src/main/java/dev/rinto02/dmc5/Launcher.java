@@ -457,19 +457,15 @@ public class Launcher extends Activity {
         root.setBackgroundColor(Color.BLACK);
         ImageView bgImg = new ImageView(this);
         bgImg.setImageResource(R.drawable.launcher_bg);
-        bgImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        bgImg.setScaleType(ImageView.ScaleType.FIT_XY);
         root.addView(bgImg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         /* Shadow-style left framed panel; DMC5 artwork/character stays visible right. */
         FrameLayout leftFrame = new FrameLayout(this);
-        GradientDrawable frameBg = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.argb(225, 8, 16, 28), Color.argb(205, 18, 10, 22), Color.argb(225, 5, 12, 20)});
-        frameBg.setCornerRadius(dp(18));
-        frameBg.setStroke(dp(2), Color.rgb(80, 205, 230));
-        leftFrame.setBackground(frameBg);
-        leftFrame.setElevation(dp(8));
+        /* Approved 16:9 menu image is the launcher: logo/panel/buttons are in
+           the artwork, real clickable zones sit exactly over them. */
+        leftFrame.setBackgroundColor(Color.TRANSPARENT);
         root.addView(leftFrame);
 
         LinearLayout mainPanel = panel("Devil May Cry 5");
@@ -481,6 +477,15 @@ public class Launcher extends Activity {
             pn.setVisibility(pn == mainPanel ? View.VISIBLE : View.GONE);
             leftFrame.addView(pn, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        mainPanel.removeAllViews();
+        mainPanel.setPadding(0, 0, 0, 0);
+        for (LinearLayout pn : new LinearLayout[] { optionsPanel, logsPanel, aboutPanel }) {
+            GradientDrawable pbg = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    new int[]{Color.argb(238, 8, 10, 18), Color.argb(228, 26, 8, 16), Color.argb(238, 5, 12, 20)});
+            pbg.setStroke(dp(2), Color.rgb(220, 45, 70));
+            pn.setBackground(pbg);
         }
         Runnable toMain = () -> showPanel(mainPanel, allPanels);
 
@@ -571,13 +576,22 @@ public class Launcher extends Activity {
         });
         Button aboutBtn = menuButton("\u24D8", getString(R.string.menu_about), false,
                 () -> showPanel(aboutPanel, allPanels));
-        for (Button mb : new Button[] { play, optionsBtn, logsBtn, aboutBtn }) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-            lp.topMargin = dp(8);
-            mainPanel.addView(mb, lp);
+        float[] weights = { 39f, 11f, 1.5f, 10f, 1.5f, 9.5f, 2f, 10f, 15.5f };
+        Button[] zones = { play, optionsBtn, logsBtn, aboutBtn };
+        int zi = 0;
+        for (int i = 0; i < weights.length; i++) {
+            if (i % 2 == 1) {
+                Button mb = zones[zi++];
+                mb.setText("");
+                mb.setBackgroundColor(Color.TRANSPARENT);
+                mainPanel.addView(mb, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, 0, weights[i]));
+            } else {
+                View sp = new View(this);
+                mainPanel.addView(sp, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, 0, weights[i]));
+            }
         }
-        mainPanel.addView(footer(null));
 
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
@@ -601,8 +615,7 @@ public class Launcher extends Activity {
             int w = r - l, h = bot - t;
             if (w <= 0 || h <= 0) return;
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                    (int) (w * 0.435f), (int) (h * 0.94f), Gravity.CENTER_VERTICAL | Gravity.LEFT);
-            lp.leftMargin = (int) (w * 0.018f);
+                    (int) (w * 0.41f), h, Gravity.LEFT);
             leftFrame.setLayoutParams(lp);
         });
 
