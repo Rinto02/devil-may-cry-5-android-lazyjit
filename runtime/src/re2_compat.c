@@ -1000,19 +1000,6 @@ static const w64_export_t re2_compat_exports[] = {
     R("CRYPT32.dll", "CertGetNameStringW", ret_zero_),
     R("CRYPT32.dll", "CertFreeCertificateContext", ret_one_),
     R("CRYPT32.dll", "CertCloseStore", ret_one_),
-    R("WINHTTP.dll", "WinHttpOpen", ret_zero_),
-    R("WINHTTP.dll", "WinHttpConnect", ret_zero_),
-    R("WINHTTP.dll", "WinHttpOpenRequest", ret_zero_),
-    R("WINHTTP.dll", "WinHttpSendRequest", ret_zero_),
-    R("WINHTTP.dll", "WinHttpReceiveResponse", ret_zero_),
-    R("WINHTTP.dll", "WinHttpQueryHeaders", ret_zero_),
-    R("WINHTTP.dll", "WinHttpReadData", ret_zero_),
-    R("WINHTTP.dll", "WinHttpCloseHandle", ret_one_),
-    R("WINHTTP.dll", "WinHttpSetOption", ret_one_),
-    R("WINHTTP.dll", "WinHttpSetTimeouts", ret_one_),
-    R("WINHTTP.dll", "WinHttpSetStatusCallback", ret_zero_),
-    R("WINHTTP.dll", "WinHttpCheckPlatform", ret_one_),
-    R("WINHTTP.dll", "WinHttpCrackUrl", ret_zero_),
 
     { NULL, NULL, NULL }
 };

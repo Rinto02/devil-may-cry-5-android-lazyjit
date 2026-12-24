@@ -397,18 +397,27 @@ public class Dmc5Activity extends SDLActivity {
     private boolean gamepadPresent() {
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice d = InputDevice.getDevice(id);
-            if (d == null || d.isVirtual()) continue;
+            if (d == null || d.isVirtual() || !d.isExternal()) continue;
             int src = d.getSources();
-            if ((src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
-                    || (src & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) return true;
+            /* SOURCE_JOYSTICK alone false-positives on built-in/virtual
+               devices and hid touch with no pad connected. Real BT/USB
+               pads are external and report SOURCE_GAMEPAD. */
+            if ((src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) {
+                Log.i("DevilMayCry5", "[pad] real gamepad: " + d.getName());
+                return true;
+            }
         }
         return false;
     }
+    private Boolean lastPadState = null;
     private void applyGamepadState(String note) {
         boolean pad = gamepadPresent();
         if (padView != null) padView.setVisibility(pad ? View.GONE : View.VISIBLE);
         Log.i("DevilMayCry5", "[pad] gamepad=" + pad + " touch=" + (pad ? "hidden" : "visible"));
-        if (note != null) android.widget.Toast.makeText(this, note, android.widget.Toast.LENGTH_SHORT).show();
+        boolean changed = lastPadState == null || lastPadState != pad;
+        lastPadState = pad;
+        if (note != null && changed && pad == note.startsWith("Gamepad connected"))
+            android.widget.Toast.makeText(this, note, android.widget.Toast.LENGTH_SHORT).show();
     }
     private void setupGamepadWatch() {
         android.hardware.input.InputManager im =

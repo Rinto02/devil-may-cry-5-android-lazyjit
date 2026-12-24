@@ -348,7 +348,7 @@ static void method(CPU *c)
         }
     } else if (!strncmp(ifn, "SteamUser", 9)) {
         if (k == 0) r = 1; /* GetHSteamUser */
-        else if (k == 1) { r = 0; if (!dup) w64_log("[net] SteamUser BLoggedOn -> 0 (offline, no network popup)"); }
+        else if (k == 1) { r = 1; if (!dup) w64_log("[net] SteamUser BLoggedOn -> 1 (local fake session, no network)"); }
         else if (k == 2) sret = 1;
         else if (k == 6) { /* GetUserDataFolder(char *pchBuffer, int cubBuffer) */
             char *dst = AP(1); int32_t cap = AI(2);
@@ -416,8 +416,12 @@ static void method(CPU *c)
         }
         else if (k == 19) r = (AU(1) == 601150 || dlc_installed(AU(1))) ? 1 : 0; /* BIsAppInstalled */
         else if (k == 20) sret = 1;
+    } else if (!strncmp(ifn, "STEAMHTTP_INTERFACE_VERSION", 27) || !strncmp(ifn, "SteamHTTP", 9)) {
+        /* Empty-success HTTP: request handle + bool success, no real network,
+           so the game never raises "A network error has occurred". */
+        if (!dup) w64_log("[net] %s offline empty-success", n);
+        r = (k == 0) ? 0x48545450ull : 1;
     } else if (!strncmp(ifn, "SteamMatchMaking", 16) || !strncmp(ifn, "SteamNetworking", 15) ||
-               !strncmp(ifn, "STEAMHTTP_INTERFACE_VERSION", 27) || !strncmp(ifn, "SteamHTTP", 9) ||
                !strncmp(ifn, "SteamUnifiedMessages", 20)) {
         if (!dup) w64_log("[net] %s offline -> 0", n);
         r = 0;
