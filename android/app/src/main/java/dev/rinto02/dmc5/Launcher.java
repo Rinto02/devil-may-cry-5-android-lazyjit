@@ -408,7 +408,7 @@ public class Launcher extends Activity {
     private LinearLayout panel(String titleText) {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(14), dp(8), dp(14), dp(6));
+        panel.setPadding(dp(14), dp(8), dp(14), dp(10));
         TextView t = new TextView(this);
         t.setText("\u2766  " + titleText.toUpperCase(Locale.US));
         t.setTextColor(Color.WHITE);
@@ -439,17 +439,25 @@ public class Launcher extends Activity {
         TextView t = new TextView(this);
         t.setText(label.toUpperCase(Locale.US));
         t.setTextColor(Color.rgb(250, 230, 230));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        t.setLetterSpacing(0.08f);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        t.setLetterSpacing(0.04f);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setSingleLine(true);
-        r.addView(t, new LinearLayout.LayoutParams(dp(112), ViewGroup.LayoutParams.WRAP_CONTENT));
-        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        t.setIncludeFontPadding(true);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        r.addView(t, new LinearLayout.LayoutParams(dp(136), ViewGroup.LayoutParams.MATCH_PARENT));
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         chip.setSingleLine(true);
         chip.setEllipsize(null);
-        chip.setLayoutParams(new LinearLayout.LayoutParams(0, dp(28), 1f));
+        chip.setGravity(Gravity.CENTER);
+        chip.setIncludeFontPadding(true);
+        chip.setMinHeight(0);
+        chip.setMinimumHeight(0);
+        chip.setPadding(dp(8), 0, dp(8), 0);
+        chip.setBackground(plate(true));
+        chip.setLayoutParams(new LinearLayout.LayoutParams(0, dp(36), 1f));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
         lp.topMargin = dp(4);
         r.setLayoutParams(lp);
         r.addView(chip);
@@ -464,7 +472,8 @@ public class Launcher extends Activity {
         if (back != null) {
             Button b = panelButton("\u2190 BACK", back);
             b.setBackground(plate(true));
-            b.setLayoutParams(new LinearLayout.LayoutParams(dp(104), dp(32)));
+            b.setMinHeight(0); b.setMinimumHeight(0); b.setPadding(0,0,0,0); b.setIncludeFontPadding(true);
+            b.setLayoutParams(new LinearLayout.LayoutParams(dp(112), dp(40)));
             f.addView(b);
         }
         TextView t = new TextView(this);
