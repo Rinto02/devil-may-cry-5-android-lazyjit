@@ -48,7 +48,7 @@ public class Launcher extends Activity {
     private TextView status;
     private ProgressBar bar;
     private Button play, importBtn, packBtn, cancelBtn;
-    private Button drvBtn, importDrvBtn, removeDrvBtn, exportLogBtn;
+    private Button drvBtn, gfxBtn, resBtn, importDrvBtn, removeDrvBtn, exportLogBtn;
     private LinearLayout removeDrvRow;
     private android.os.ParcelFileDescriptor packFd;
     private GameImporter importer;
@@ -160,6 +160,24 @@ public class Launcher extends Activity {
         drvBtn.setPadding(dp(6), 0, dp(6), 0);
         VulkanDriverManager.CustomDriver selCustom = VulkanDriverManager.findSelected(this, p);
         if (removeDrvRow != null) removeDrvRow.setVisibility(selCustom != null ? View.VISIBLE : View.GONE);
+        if (gfxBtn != null) {
+            String g = p.getString("gfx_preset", "low");
+            gfxBtn.setText("< " + g.substring(0, 1).toUpperCase() + g.substring(1) + " >");
+        }
+        if (resBtn != null) {
+            String r = p.getString("res_mode", "720");
+            String lbl = "540".equals(r) ? "960x540" : "900".equals(r) ? "1600x900"
+                    : "1080".equals(r) ? "1920x1080" : "1280x720";
+            resBtn.setText("< " + lbl + " >");
+        }
+    }
+
+    private void cyclePref(String key, String[] vals) {
+        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String cur = p.getString(key, vals[0].equals("low") ? "low" : "720");
+        int idx = java.util.Arrays.asList(vals).indexOf(cur);
+        p.edit().putString(key, vals[(idx + 1) % vals.length]).apply();
+        updateSettingButtons();
     }
 
     private void cycleDriver() {
@@ -503,6 +521,12 @@ public class Launcher extends Activity {
         optRows.setOrientation(LinearLayout.VERTICAL);
         drvBtn = panelButton("", () -> cycleDriver());
         optRows.addView(row("Driver", drvBtn));
+        gfxBtn = panelButton("", () -> cyclePref("gfx_preset",
+                new String[]{"low", "medium", "high"}));
+        optRows.addView(row("Graphics", gfxBtn));
+        resBtn = panelButton("", () -> cyclePref("res_mode",
+                new String[]{"540", "720", "900", "1080"}));
+        optRows.addView(row("Resolution", resBtn));
         importDrvBtn = panelButton("Import", () -> pickDriver());
         optRows.addView(row(getString(R.string.btn_import_driver), importDrvBtn));
         removeDrvBtn = panelButton("Remove", () -> {
@@ -661,6 +685,43 @@ public class Launcher extends Activity {
             leftFrame.setLayoutParams(lp);
         });
 
+        /* Top-right detail pill: battery % + temp + clock, fills the empty corner. */
+        TextView battPill = new TextView(this);
+        battPill.setTextColor(Color.WHITE);
+        battPill.setTypeface(Typeface.DEFAULT_BOLD);
+        battPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        battPill.setSingleLine(true);
+        battPill.setPadding(dp(14), dp(7), dp(14), dp(7));
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setCornerRadius(dp(999));
+        pillBg.setColor(Color.argb(220, 15, 20, 28));
+        pillBg.setStroke(dp(1), Color.argb(90, 140, 225, 245));
+        battPill.setBackground(pillBg);
+        FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.RIGHT);
+        pillLp.setMargins(0, dp(14), dp(14), 0);
+        root.addView(battPill, pillLp);
+        android.os.Handler battH = new android.os.Handler(android.os.Looper.getMainLooper());
+        Runnable battPoll = new Runnable() {
+            @Override public void run() {
+                try {
+                    android.content.Intent bi = registerReceiver(null,
+                        new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+                    int lvl = bi != null ? bi.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) : -1;
+                    int scl = bi != null ? bi.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) : -1;
+                    float tmp = bi != null ? bi.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1) / 10f : -1;
+                    String pct = (lvl >= 0 && scl > 0) ? Math.round(lvl * 100f / scl) + "%" : "--%";
+                    String tc = tmp > 0 ? String.format(java.util.Locale.US, "%.0f\u00B0C", tmp) : "--\u00B0C";
+                    String clock = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+                            .format(new java.util.Date());
+                    battPill.setText(pct + "  |  " + tc + "  |  " + clock);
+                } catch (Throwable ignored) { }
+                battH.postDelayed(this, 10000);
+            }
+        };
+        battPoll.run();
+
         setContentView(root);
         updateSettingButtons();
         refresh();
@@ -774,8 +835,8 @@ public class Launcher extends Activity {
         i.putExtra("game_dir", gameDir(this).getAbsolutePath());
         i.putExtra("user_dir", userDir(this).getAbsolutePath());
         i.putExtra("save_dir", saveDir(this).getAbsolutePath());
-        i.putExtra("res_mode", "720");
-        i.putExtra("gfx_preset", "low");
+        i.putExtra("res_mode", p.getString("res_mode", "720"));
+        i.putExtra("gfx_preset", p.getString("gfx_preset", "low"));
         i.putExtra("fps_cap", 50);
         VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
         if (cd != null) {

@@ -247,6 +247,7 @@ public class Dmc5Activity extends SDLActivity {
             padView = new PadView(this);
             mLayout.addView(padView,
                     new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            setupGamepadWatch();
 
             /* HUD: approved concept — 1-line slim GameHub-style pill, top-right:
                "50 FPS | CPU 48% | GPU 86% | 69% | 41°C". Dark translucent,
@@ -330,7 +331,10 @@ public class Dmc5Activity extends SDLActivity {
 
         /* Fixed internal graphics profile (no launcher setting) & FPS cap */
         int fpsCap = 50;
-        nativeSetenv("W64_GFX_PRESET", "low");
+        String gfxPreset = (in != null && in.hasExtra("gfx_preset")) ? in.getStringExtra("gfx_preset")
+                : prefs.getString("gfx_preset", "low");
+        nativeSetenv("W64_GFX_PRESET", gfxPreset);
+        Log.i("DevilMayCry5", "[gfx] preset=" + gfxPreset + " (dmc5config.ini reseeded if changed)");
         nativeSetenv("W64_FPS_CAP", String.valueOf(fpsCap));
         android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
         /* Most 120 Hz OLED panels reject 30 Hz and fall back to 120 Hz; request 60 Hz (exact 2x divider) for 30 FPS. */
@@ -369,7 +373,7 @@ public class Dmc5Activity extends SDLActivity {
         }
 
         /* Internal render resolution scaling (preserving exact device aspect ratio) */
-        String resMode = "720"; // fixed internal default, no launcher setting
+        String resMode = (in != null && in.hasExtra("res_mode")) ? in.getStringExtra("res_mode") : prefs.getString("res_mode", "720");
         if (!"native".equals(resMode)) {
             int maxW = "540".equals(resMode) ? 960 : "900".equals(resMode) ? 1600 : "1080".equals(resMode) ? 1920 : 1280;
             DisplayMetrics dm = new DisplayMetrics();
@@ -383,6 +387,42 @@ public class Dmc5Activity extends SDLActivity {
                 nativeSetenv("W64_RENDER_SIZE", sw + "x" + sh);
             }
         }
+    }
+
+    /* Hardware gamepad: touch auto-hides while connected, returns on
+       disconnect. No pad toggle option anywhere. */
+    private boolean gamepadPresent() {
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (d == null || d.isVirtual()) continue;
+            int src = d.getSources();
+            if ((src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                    || (src & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) return true;
+        }
+        return false;
+    }
+    private void applyGamepadState(String note) {
+        boolean pad = gamepadPresent();
+        if (padView != null) padView.setVisibility(pad ? View.GONE : View.VISIBLE);
+        Log.i("DevilMayCry5", "[pad] gamepad=" + pad + " touch=" + (pad ? "hidden" : "visible"));
+        if (note != null) android.widget.Toast.makeText(this, note, android.widget.Toast.LENGTH_SHORT).show();
+    }
+    private void setupGamepadWatch() {
+        android.hardware.input.InputManager im =
+                (android.hardware.input.InputManager) getSystemService(INPUT_SERVICE);
+        if (im != null) im.registerInputDeviceListener(
+            new android.hardware.input.InputManager.InputDeviceListener() {
+                @Override public void onInputDeviceAdded(int id) {
+                    InputDevice d = InputDevice.getDevice(id);
+                    applyGamepadState("Gamepad connected" + (d != null ? ": " + d.getName() : "")
+                            + " - touch hidden");
+                }
+                @Override public void onInputDeviceRemoved(int id) {
+                    applyGamepadState("Gamepad disconnected - touch back");
+                }
+                @Override public void onInputDeviceChanged(int id) { applyGamepadState(null); }
+            }, new Handler(Looper.getMainLooper()));
+        applyGamepadState(null);
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
