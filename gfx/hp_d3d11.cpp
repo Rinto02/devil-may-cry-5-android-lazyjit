@@ -630,8 +630,16 @@ static void pace_frame_if_capped() {
         if (cap > 0) w64_log("[dxgi] frame pacer active: %d fps (%.2f ms)", cap, 1000.0 / cap);
     }
     if (cap <= 0) return;
+    /* Menu/loading presents at 120 fps are pure heat: cap first 60 s at 30,
+       then the user FPS cap applies for gameplay. Zero-spin sleep below. */
+    static uint64_t t_start = 0;
+    uint64_t now0 = mono_ns();
+    if (!t_start) t_start = now0;
+    int eff = (now0 - t_start < 60000000000ull && cap > 30) ? 30 : cap;
+    static int logged_eff = 0;
+    if (eff != logged_eff) { logged_eff = eff; w64_log("[perf] pacer eff_cap=%d user_cap=%d (menu/loading 30 for first 60s)", eff, cap); }
     static uint64_t next_ns = 0;
-    const uint64_t period_ns = 1000000000ull / (uint64_t)cap;
+    const uint64_t period_ns = 1000000000ull / (uint64_t)eff;
     uint64_t now = mono_ns();
     if (next_ns == 0 || now > next_ns + period_ns) {
         next_ns = now + period_ns;
@@ -728,10 +736,10 @@ extern "C" int32_t hp_native_present(int kind, void* self, uint64_t fn, uint32_t
             uint64_t compiled = 0, cached = 0;
             if (w64_jit_stats) w64_jit_stats(&compiled, &cached);
             unsigned long dn = n - n0;
-            w64_log("[perf] %.1f fps frametime=%.1fms jit_cache_loaded=%llu jit_compiled_new=%llu (+%llu/5s) presents=%lu",
+            w64_log("[perf] %.1f fps frametime=%.1fms jit_cache_loaded=%llu jit_compiled_new=%llu (+%llu/5s) presents=%lu present_bad=%lu cpu_gpu_split=gpu-render cpu-jit/dxvk-async3",
                     dn / el, dn ? 1000.0 * el / dn : 0.0,
                     (unsigned long long)cached, (unsigned long long)compiled,
-                    (unsigned long long)(compiled - comp0), n);
+                    (unsigned long long)(compiled - comp0), n, bad);
             t0 = t; n0 = n; comp0 = compiled;
         }
     }

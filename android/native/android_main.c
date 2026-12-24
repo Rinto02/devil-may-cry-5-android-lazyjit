@@ -600,7 +600,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
         if (cf) {
             /* enableAsync: pipeline compile off the loading thread (DLC/mission
              * loading sat at GPU 100% waiting on synchronous shader compiles);
-             * 6 compiler threads, CPU had headroom (28-36% in HUD). */
+             * 3 compiler threads: CPU/GPU split without heating all cores. */
             fprintf(cf,
                 "d3d11.disableMsaa = True\n"
                 "d3d11.relaxedBarriers = True\n"
@@ -608,9 +608,9 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
                 "dxvk.enableAsync = True\n"
                 "dxvk.numCompilerThreads = %d\n"
                 "dxgi.maxFrameLatency = %d\n",
-                6,
+                3,
                 1);
-            w64_log("[perf] dxvk.conf enableAsync=1 compilerThreads=6 maxFrameLatency=1");
+            w64_log("[perf] dxvk.conf enableAsync=1 compilerThreads=3 maxFrameLatency=1");
             fclose(cf);
             setenv("DXVK_CONFIG_FILE", confp, 0);
         }

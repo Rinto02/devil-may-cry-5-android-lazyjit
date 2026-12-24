@@ -380,16 +380,14 @@ static void method(CPU *c)
         else if (k == 6) {                                    /* BIsSubscribedApp(appid) */
             uint32_t appid = AU(1);
             r = (appid == 601150 || dlc_installed(appid)) ? 1 : 0;
-            w64_log("[dlc] BIsSubscribedApp(%u) -> %llu", appid, (unsigned long long)r);
         }
         else if (k == 7) {                                    /* BIsDlcInstalled(appid) */
             uint32_t appid = AU(1);
             r = dlc_installed(appid) ? 1 : 0;
-            w64_log("[dlc] BIsDlcInstalled(%u) -> %llu", appid, (unsigned long long)r);
         }
         else if (k == 10) {                                   /* GetDLCCount */
             r = (uint64_t)dlc_count();
-            w64_log("[dlc] GetDLCCount -> %llu", (unsigned long long)r);
+            { static int once; if (!once) { once = 1; w64_log("[dlc] GetDLCCount -> %llu (cached, enumeration silent after this)", (unsigned long long)r); } }
         }
         else if (k == 11) {                                   /* BGetDLCDataByIndex(i, pAppID, pbAvailable, pchName, cchNameMax) */
             int i = AI(1);
@@ -398,9 +396,7 @@ static void method(CPU *c)
                 if (A(3)) wr8(A(3), 1);
                 if (A(4) && AI(5) > 0) snprintf(AP(4), (size_t)AI(5), "%s", g_dlc[i].name);
                 r = 1;
-                w64_log("[dlc] BGetDLCDataByIndex(%d) -> appid=%u name=%s available=1", i, g_dlc[i].appid, g_dlc[i].name);
             } else {
-                w64_log("[dlc] BGetDLCDataByIndex(%d) -> 0 (count=%d)", i, dlc_count());
             }
         }
         else if (k == 12 || k == 13) w64_log("[dlc] %s(%u) ignored (local files only)", k == 12 ? "InstallDLC" : "UninstallDLC", AU(1));
@@ -412,7 +408,6 @@ static void method(CPU *c)
                 snprintf(AP(2), (size_t)AI(3), "C:\\Games\\DevilMayCry5");
                 r = strlen(AP(2));
             }
-            w64_log("[dlc] GetAppInstallDir(%u) -> %llu", AU(1), (unsigned long long)r);
         }
         else if (k == 19) r = (AU(1) == 601150 || dlc_installed(AU(1))) ? 1 : 0; /* BIsAppInstalled */
         else if (k == 20) sret = 1;

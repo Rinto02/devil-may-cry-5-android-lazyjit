@@ -311,7 +311,9 @@ void hp_dxvk_log(int level, const char *line)
 #ifdef __ANDROID__
     static int min = -1;
     if (min < 0) { const char *e = getenv("HP_DXVK_LOG"); min = e && *e ? atoi(e) : 3; }   /* 2 = info */
-    if (level >= min) w64_log("[dxvk] %s", line);
+    /* Drop pure-UUID spam lines (hundreds per run, pure heat/log IO). */
+    if (level >= min && !(strlen(line) == 36 && line[8] == '-' && line[13] == '-'))
+        w64_log("[dxvk] %s", line);
 #else
     (void)level; (void)line;
 #endif

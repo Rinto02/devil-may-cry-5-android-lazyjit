@@ -1004,20 +1004,9 @@ public class Launcher extends Activity {
         @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); start(); }
         void start() {
             if (started) return; started = true;
-            frameStart = android.os.SystemClock.uptimeMillis();
-            android.view.Choreographer.getInstance().postFrameCallback(new android.view.Choreographer.FrameCallback() {
-                @Override public void doFrame(long t) {
-                    frameCount++;
-                    long now = android.os.SystemClock.uptimeMillis();
-                    if (now - frameStart >= 1000) {
-                        fps = Math.round(frameCount * 1000f / (now - frameStart));
-                        frameCount = 0; frameStart = now;
-                        fpsHist.addLast((float) fps);
-                        while (fpsHist.size() > 24) fpsHist.removeFirst();
-                    }
-                    android.view.Choreographer.getInstance().postFrameCallback(this);
-                }
-            });
+            /* No per-frame Choreographer: it forced 120 Hz layout passes
+               (requestLayout spam + heat). FPS panel shows display refresh. */
+            try { fps = Math.round(getWindowManager().getDefaultDisplay().getRefreshRate()); } catch (Throwable ignored) { }
             h.post(new Runnable() {
                 @Override public void run() { poll(); invalidate(); h.postDelayed(this, 1000); }
             });
