@@ -334,7 +334,7 @@ public class PadView extends View {
             Integer h = owner.get(id);
             if (a == MotionEvent.ACTION_CANCEL) owner.clear(); else owner.remove(id);
             if (h != null && h == -2 && a != MotionEvent.ACTION_CANCEL
-                    && !dragMoved && e.getEventTime() - dragT0 < 300) {
+                    && !dragMoved && e.getEventTime() - dragT0 < 600) {
                 Dmc5Activity.nativeTap(e.getX(idx) / getWidth(), e.getY(idx) / getHeight());
             }
             if (h != null && h >= 0 && (btns[h].bits == A || btns[h].bits == START)) {
@@ -379,7 +379,7 @@ public class PadView extends View {
                 if (dx != rx || -dy != ry) { rx = dx; ry = -dy; changed = true; }
             } else if (h == -2) {
                 float dx = x - dragX0, dy = y - dragY0;
-                if (Math.hypot(dx, dy) > Math.max(stickR * 0.15f, 12f)) dragMoved = true;
+                if (Math.hypot(dx, dy) > Math.max(stickR * 0.35f, 28f)) dragMoved = true;
                 if (dragMoved) {
                     /* Drag distance = right-stick deflection (camera). */
                     float scale = Math.max(stickR * 1.6f, 1f);

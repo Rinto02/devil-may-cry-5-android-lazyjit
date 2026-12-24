@@ -33,6 +33,7 @@ import java.io.InputStream;
  */
 public class Dmc5Activity extends SDLActivity {
     private PadView padView;
+    private long lastBackMs = 0;
     private TextView hudView;
     private long hudLastPresents = -1, hudLastTime = 0;
     private boolean hudKgslLogged = false;
@@ -440,8 +441,20 @@ public class Dmc5Activity extends SDLActivity {
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int kc = event.getKeyCode();
         if (kc == KeyEvent.KEYCODE_BACK) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN) nativeKey(0x1B /* VK_ESCAPE */, true);
-            else if (event.getAction() == KeyEvent.ACTION_UP) nativeKey(0x1B /* VK_ESCAPE */, false);
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                long now = android.os.SystemClock.uptimeMillis();
+                if (now - lastBackMs < 2000) {
+                    Log.i("DevilMayCry5", "[back] double back -> exit game");
+                    finish();
+                    Process.killProcess(Process.myPid());
+                }
+                lastBackMs = now;
+                android.widget.Toast.makeText(this, "Press back again to exit",
+                        android.widget.Toast.LENGTH_SHORT).show();
+                nativeKey(0x1B /* VK_ESCAPE */, true);
+            } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                nativeKey(0x1B /* VK_ESCAPE */, false);
+            }
             return true;
         }
         if (padView != null && event.getDeviceId() > 0
