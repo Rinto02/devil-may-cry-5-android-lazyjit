@@ -587,7 +587,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     }
     if (!getenv("DXVK_CONFIG_FILE")) {
         const char *fe0 = getenv("W64_FPS_CAP");
-        int fcap0 = (fe0 && atoi(fe0) == 30) ? 30 : (fe0 && atoi(fe0) == 50) ? 50 : 60;
+        int fcap0 = fe0 ? atoi(fe0) : 120; if (fcap0 != 0 && fcap0 != 30 && fcap0 != 60 && fcap0 != 90 && fcap0 != 120) fcap0 = 120; (void)fcap0;
         char confp[1200];
         snprintf(confp, sizeof confp, "%s/dxvk.conf", w64_userdir);
         FILE *cf = fopen(confp, "w");
@@ -635,7 +635,8 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     if (rs) sscanf(rs, "%dx%d", &g_sw, &g_sh);
     if (g_sw < g_sh) { int t = g_sw; g_sw = g_sh; g_sh = t; }
     const char *fps_env = getenv("W64_FPS_CAP");
-    int fps_cap = (fps_env && atoi(fps_env) == 30) ? 30 : (fps_env && atoi(fps_env) == 50) ? 50 : 60;
+    int fps_cap = fps_env ? atoi(fps_env) : 120; if (fps_cap != 0 && fps_cap != 30 && fps_cap != 60 && fps_cap != 90 && fps_cap != 120) fps_cap = 120;
+    w64_log("[fps] cap=%d%s", fps_cap, fps_cap == 0 ? " (unlimited)" : "");
     const char *preset = getenv("W64_GFX_PRESET");
     if (!preset || !*preset) preset = "low";
     w64_user32_set_screen(g_sw, g_sh);

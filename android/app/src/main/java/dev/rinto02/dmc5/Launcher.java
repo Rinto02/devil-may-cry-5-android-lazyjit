@@ -48,7 +48,7 @@ public class Launcher extends Activity {
     private TextView status;
     private ProgressBar bar;
     private Button play, importBtn, packBtn, cancelBtn;
-    private Button drvBtn, gfxBtn, resBtn, importDrvBtn, removeDrvBtn, exportLogBtn;
+    private Button drvBtn, gfxBtn, resBtn, fpsBtn, importDrvBtn, removeDrvBtn, exportLogBtn;
     private LinearLayout removeDrvRow;
     private android.os.ParcelFileDescriptor packFd;
     private GameImporter importer;
@@ -170,11 +170,15 @@ public class Launcher extends Activity {
                     : "1080".equals(r) ? "1920x1080" : "1280x720";
             resBtn.setText("< " + lbl + " >");
         }
+        if (fpsBtn != null) {
+            String f = p.getString("fps_cap", "120");
+            fpsBtn.setText("< " + ("0".equals(f) ? "Unlimited" : f + " FPS") + " >");
+        }
     }
 
     private void cyclePref(String key, String[] vals) {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        String cur = p.getString(key, vals[0].equals("low") ? "low" : "720");
+        String cur = p.getString(key, "fps_cap".equals(key) ? "120" : vals[0].equals("low") ? "low" : "720");
         int idx = java.util.Arrays.asList(vals).indexOf(cur);
         p.edit().putString(key, vals[(idx + 1) % vals.length]).apply();
         updateSettingButtons();
@@ -209,7 +213,7 @@ public class Launcher extends Activity {
 
     private void appendDiagnosticHeader(StringBuilder sb) {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        sb.append("=== Devil May Cry 5 Android Diagnostic Header ===\n[dmc5-jit-v2] profile exe=DevilMayCry5.exe size=136837096 entry_rva=0x4492134 dx11=forced 1280x720 cap50\n");
+        sb.append("=== Devil May Cry 5 Android Diagnostic Header ===\n[dmc5-jit-v2] profile exe=DevilMayCry5.exe size=136837096 entry_rva=0x4492134 dx11=forced cap=").append(p.getString("fps_cap", "120")).append("\n");
         boolean hasAot = Dmc5Activity.hasBundledAot(this);
         sb.append("App: v").append(BuildConfig.VERSION_NAME)
           .append(" (code ").append(BuildConfig.VERSION_CODE)
@@ -220,7 +224,7 @@ public class Launcher extends Activity {
             sb.append(" / SoC ").append(Build.SOC_MODEL);
         }
         sb.append(")\n");
-        sb.append("Settings: res=720 fps=50 driver=")
+        sb.append("Settings: fps=").append(p.getString("fps_cap", "120")).append(" driver=")
           .append(p.getString(VulkanDriverManager.PREF_DRIVER_MODE, "auto")).append('\n');
         VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
         if (cd != null) {
@@ -527,6 +531,9 @@ public class Launcher extends Activity {
         resBtn = panelButton("", () -> cyclePref("res_mode",
                 new String[]{"540", "720", "900", "1080"}));
         optRows.addView(row("Resolution", resBtn));
+        fpsBtn = panelButton("", () -> cyclePref("fps_cap",
+                new String[]{"30", "60", "90", "120", "0"}));
+        optRows.addView(row("FPS Cap", fpsBtn));
         importDrvBtn = panelButton("Import", () -> pickDriver());
         optRows.addView(row(getString(R.string.btn_import_driver), importDrvBtn));
         removeDrvBtn = panelButton("Remove", () -> {
@@ -837,7 +844,7 @@ public class Launcher extends Activity {
         i.putExtra("save_dir", saveDir(this).getAbsolutePath());
         i.putExtra("res_mode", p.getString("res_mode", "720"));
         i.putExtra("gfx_preset", p.getString("gfx_preset", "low"));
-        i.putExtra("fps_cap", 50);
+        try { i.putExtra("fps_cap", Integer.parseInt(p.getString("fps_cap", "120"))); } catch (Exception e) { i.putExtra("fps_cap", 120); }
         VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
         if (cd != null) {
             i.putExtra("vk_driver", "custom");

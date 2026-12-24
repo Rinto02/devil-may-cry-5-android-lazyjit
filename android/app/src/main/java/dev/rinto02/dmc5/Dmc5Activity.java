@@ -329,16 +329,19 @@ public class Dmc5Activity extends SDLActivity {
         String saveDir = (in != null && in.hasExtra("save_dir")) ? in.getStringExtra("save_dir") : Launcher.saveDir(this).getAbsolutePath();
         nativeSetenv("W64_SAVEDIR", saveDir);
 
-        /* Fixed internal graphics profile (no launcher setting) & FPS cap */
-        int fpsCap = 50;
+        /* FPS cap from launcher Options (30/60/90/120/Unlimited=0, default 120) */
+        int fpsCap = (in != null && in.hasExtra("fps_cap")) ? in.getIntExtra("fps_cap", 120)
+                : Integer.parseInt(prefs.getString("fps_cap", "120"));
+        if (fpsCap != 0 && fpsCap != 30 && fpsCap != 60 && fpsCap != 90 && fpsCap != 120) fpsCap = 120;
         String gfxPreset = (in != null && in.hasExtra("gfx_preset")) ? in.getStringExtra("gfx_preset")
                 : prefs.getString("gfx_preset", "low");
         nativeSetenv("W64_GFX_PRESET", gfxPreset);
         Log.i("DevilMayCry5", "[gfx] preset=" + gfxPreset + " (dmc5config.ini reseeded if changed)");
         nativeSetenv("W64_FPS_CAP", String.valueOf(fpsCap));
+        Log.i("DevilMayCry5", "[fps] cap=" + fpsCap + (fpsCap == 0 ? " (unlimited)" : ""));
         android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
         /* Most 120 Hz OLED panels reject 30 Hz and fall back to 120 Hz; request 60 Hz (exact 2x divider) for 30 FPS. */
-        lp.preferredRefreshRate = (fpsCap <= 30) ? 60f : (float) fpsCap;
+        lp.preferredRefreshRate = (fpsCap == 0) ? 120f : (fpsCap <= 30) ? 60f : (float) fpsCap;
         getWindow().setAttributes(lp);
 
         /* Vulkan driver selection (Auto / Bundled Turnip / System / Custom .zip/.so) */
