@@ -692,42 +692,14 @@ public class Launcher extends Activity {
             leftFrame.setLayoutParams(lp);
         });
 
-        /* Top-right detail pill: battery % + temp + clock, fills the empty corner. */
-        TextView battPill = new TextView(this);
-        battPill.setTextColor(Color.WHITE);
-        battPill.setTypeface(Typeface.DEFAULT_BOLD);
-        battPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        battPill.setSingleLine(true);
-        battPill.setPadding(dp(14), dp(7), dp(14), dp(7));
-        GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setCornerRadius(dp(999));
-        pillBg.setColor(Color.argb(220, 15, 20, 28));
-        pillBg.setStroke(dp(1), Color.argb(90, 140, 225, 245));
-        battPill.setBackground(pillBg);
-        FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        /* Top-right stats panels like user design: angled red/black FPS graph,
+           CPU/GPU, ping, RAM, battery, time. Real values or --, never faked. */
+        StatsPanelView stats = new StatsPanelView(this);
+        FrameLayout.LayoutParams statsLp = new FrameLayout.LayoutParams(dp(348), dp(122),
                 Gravity.TOP | Gravity.RIGHT);
-        pillLp.setMargins(0, dp(14), dp(14), 0);
-        root.addView(battPill, pillLp);
-        android.os.Handler battH = new android.os.Handler(android.os.Looper.getMainLooper());
-        Runnable battPoll = new Runnable() {
-            @Override public void run() {
-                try {
-                    android.content.Intent bi = registerReceiver(null,
-                        new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
-                    int lvl = bi != null ? bi.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) : -1;
-                    int scl = bi != null ? bi.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) : -1;
-                    float tmp = bi != null ? bi.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1) / 10f : -1;
-                    String pct = (lvl >= 0 && scl > 0) ? Math.round(lvl * 100f / scl) + "%" : "--%";
-                    String tc = tmp > 0 ? String.format(java.util.Locale.US, "%.0f\u00B0C", tmp) : "--\u00B0C";
-                    String clock = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
-                            .format(new java.util.Date());
-                    battPill.setText(pct + "  |  " + tc + "  |  " + clock);
-                } catch (Throwable ignored) { }
-                battH.postDelayed(this, 10000);
-            }
-        };
-        battPoll.run();
+        statsLp.setMargins(0, dp(10), dp(10), 0);
+        root.addView(stats, statsLp);
+        stats.start();
 
         setContentView(root);
         updateSettingButtons();
@@ -1001,4 +973,172 @@ public class Launcher extends Activity {
             });
         }, "import").start();
     }
+
+    /** Angled red/black top-right stats panels (user design image). */
+    class StatsPanelView extends View {
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final java.util.ArrayDeque<Float> fpsHist = new java.util.ArrayDeque<>();
+        private int fps = -1, cpu = -1, gpu = -1, ping = -1, batt = -1, ramPct = -1;
+        private float cpuT = -1, gpuT = -1, battT = -1, ramUsed = -1, ramTotal = -1;
+        private long lastCpuTotal = -1, lastCpuIdle = -1;
+        private int frameCount = 0; private long frameStart = 0;
+        private final Handler h = new Handler(Looper.getMainLooper());
+        StatsPanelView(android.content.Context c) { super(c); setClickable(false); }
+        void start() {
+            frameStart = android.os.SystemClock.uptimeMillis();
+            android.view.Choreographer.getInstance().postFrameCallback(new android.view.Choreographer.FrameCallback() {
+                @Override public void doFrame(long t) {
+                    frameCount++;
+                    long now = android.os.SystemClock.uptimeMillis();
+                    if (now - frameStart >= 1000) {
+                        fps = Math.round(frameCount * 1000f / (now - frameStart));
+                        frameCount = 0; frameStart = now;
+                        fpsHist.addLast((float) fps);
+                        while (fpsHist.size() > 24) fpsHist.removeFirst();
+                    }
+                    if (isAttachedToWindow()) android.view.Choreographer.getInstance().postFrameCallback(this);
+                }
+            });
+            h.post(new Runnable() {
+                @Override public void run() { poll(); invalidate(); h.postDelayed(this, 1000); }
+            });
+            new Thread(() -> {
+                while (true) {
+                    try {
+                        long t0 = System.currentTimeMillis();
+                        boolean ok = java.net.InetAddress.getByName("8.8.8.8").isReachable(2000);
+                        ping = ok ? (int) (System.currentTimeMillis() - t0) : -1;
+                    } catch (Throwable e) { ping = -1; }
+                    try { Thread.sleep(5000); } catch (Throwable e) { return; }
+                }
+            }).start();
+        }
+        private String readLine(String path) {
+            try (BufferedReader r = new BufferedReader(new java.io.FileReader(path))) {
+                return r.readLine();
+            } catch (Throwable e) { return null; }
+        }
+        private float zoneTemp(String kind) {
+            try {
+                File[] zones = new File("/sys/class/thermal").listFiles();
+                if (zones == null) return -1;
+                for (File z : zones) {
+                    if (!z.getName().startsWith("thermal_zone")) continue;
+                    String type = readLine(new File(z, "type").getPath());
+                    if (type == null || !type.toLowerCase().contains(kind)) continue;
+                    String v = readLine(new File(z, "temp").getPath());
+                    if (v == null) continue;
+                    float t = Float.parseFloat(v.trim());
+                    if (t > 1000) t /= 1000f;
+                    if (t > 0 && t < 130) return t;
+                }
+            } catch (Throwable ignored) { }
+            return -1;
+        }
+        private void poll() {
+            try {
+                String line = readLine("/proc/stat");
+                if (line != null) {
+                    String[] f = line.trim().split("\\s+");
+                    long total = 0; for (int i = 1; i < f.length; i++) total += Long.parseLong(f[i]);
+                    long idle = Long.parseLong(f[4]) + Long.parseLong(f[5]);
+                    if (lastCpuTotal >= 0 && total > lastCpuTotal)
+                        cpu = (int) Math.max(0, Math.min(100, 100 - (idle - lastCpuIdle) * 100 / (total - lastCpuTotal)));
+                    lastCpuTotal = total; lastCpuIdle = idle;
+                }
+            } catch (Throwable ignored) { }
+            gpu = -1;
+            for (String path : new String[]{"/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage",
+                    "/sys/class/kgsl/kgsl-3d0/devfreq/gpu_load", "/sys/kernel/gpu/gpu_busy"}) {
+                String v = readLine(path);
+                if (v == null) continue;
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)").matcher(v);
+                if (m.find()) { gpu = Math.max(0, Math.min(100, Integer.parseInt(m.group(1)))); break; }
+            }
+            cpuT = zoneTemp("cpu"); gpuT = zoneTemp("gpu");
+            try {
+                android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+                android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+                am.getMemoryInfo(mi);
+                ramTotal = mi.totalMem / 1073741824f;
+                ramUsed = (mi.totalMem - mi.availMem) / 1073741824f;
+                ramPct = Math.round(ramUsed * 100 / ramTotal);
+            } catch (Throwable ignored) { }
+            try {
+                android.content.Intent bi = registerReceiver(null,
+                    new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+                if (bi != null) {
+                    int lvl = bi.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+                    int scl = bi.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1);
+                    if (lvl >= 0 && scl > 0) batt = Math.round(lvl * 100f / scl);
+                    battT = bi.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1) / 10f;
+                }
+            } catch (Throwable ignored) { }
+        }
+        private void panel(Canvas c, float x, float y, float w, float hh, float cut) {
+            Path path = new Path();
+            path.moveTo(x + cut, y); path.lineTo(x + w, y); path.lineTo(x + w - cut, y + hh);
+            path.lineTo(x, y + hh); path.close();
+            fill.setStyle(Paint.Style.FILL); fill.setColor(Color.argb(215, 12, 8, 12));
+            c.drawPath(path, fill);
+            stroke.setStyle(Paint.Style.STROKE); stroke.setStrokeWidth(dp(1));
+            stroke.setColor(Color.argb(255, 255, 45, 70));
+            c.drawPath(path, stroke);
+        }
+        private void txt(Canvas c, String s, float x, float y, float sp, int color, boolean bold) {
+            text.setColor(color); text.setTextSize(sp * getResources().getDisplayMetrics().scaledDensity);
+            text.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            c.drawText(s, x, y, text);
+        }
+        private String pct(int v) { return v >= 0 ? v + "%" : "--%"; }
+        private String tmp(float v) { return v > 0 ? String.format(Locale.US, "%.0f\u00B0C", v) : "--\u00B0C"; }
+        @Override protected void onDraw(Canvas c) {
+            super.onDraw(c);
+            float u = dp(1);
+            /* FPS panel + graph */
+            panel(c, 0, 0, 104*u, 52*u, 14*u);
+            txt(c, fps >= 0 ? String.valueOf(fps) : "--", 16*u, 30*u, 24, Color.WHITE, true);
+            txt(c, "FPS", 62*u, 30*u, 11, Color.WHITE, true);
+            stroke.setColor(Color.rgb(255, 45, 70)); stroke.setStrokeWidth(1.6f*u);
+            float gx = 14*u, gy = 46*u, gw = 78*u;
+            Float prev = null; int i = 0;
+            for (Float v : fpsHist) {
+                float px = gx + gw * i / 23f;
+                float py = gy - Math.min(12*u, v / 120f * 12*u);
+                if (prev != null) c.drawLine(gx + gw * (i-1) / 23f, prev, px, py, stroke);
+                prev = py; i++;
+            }
+            /* CPU/GPU panel */
+            panel(c, 108*u, 0, 142*u, 52*u, 14*u);
+            txt(c, "CPU: " + pct(cpu) + " @ " + tmp(cpuT), 126*u, 22*u, 12, Color.WHITE, true);
+            txt(c, "GPU: " + pct(gpu) + " @ " + tmp(gpuT), 126*u, 40*u, 12, Color.WHITE, true);
+            /* Ping panel */
+            panel(c, 254*u, 0, 94*u, 52*u, 14*u);
+            txt(c, "PING: " + (ping >= 0 ? ping + " ms" : "-- ms"), 268*u, 24*u, 12, Color.WHITE, true);
+            txt(c, "\u224B", 292*u, 44*u, 16, Color.rgb(255, 90, 110), true);
+            /* RAM panel */
+            panel(c, 108*u, 56*u, 142*u, 30*u, 12*u);
+            txt(c, ramTotal > 0 ? String.format(Locale.US, "RAM: %.1f GB / %.0f GB", ramUsed, ramTotal) : "RAM: --",
+                    124*u, 76*u, 11, Color.WHITE, true);
+            /* Battery panel */
+            panel(c, 254*u, 56*u, 94*u, 30*u, 12*u);
+            txt(c, "BAT: " + pct(batt) + "  " + tmp(battT), 266*u, 76*u, 11, Color.WHITE, true);
+            /* RAM % bar */
+            panel(c, 108*u, 90*u, 142*u, 30*u, 12*u);
+            txt(c, "RAM: " + pct(ramPct), 140*u, 106*u, 11, Color.WHITE, true);
+            fill.setColor(Color.argb(90, 255, 255, 255));
+            c.drawRect(126*u, 110*u, 226*u, 114*u, fill);
+            if (ramPct >= 0) {
+                fill.setColor(Color.rgb(255, 45, 70));
+                c.drawRect(126*u, 110*u, 126*u + ramPct, 114*u, fill);
+            }
+            /* Time panel */
+            panel(c, 254*u, 90*u, 94*u, 30*u, 12*u);
+            String clock = new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date());
+            txt(c, clock, 282*u, 112*u, 16, Color.WHITE, true);
+        }
+    }
+
 }
