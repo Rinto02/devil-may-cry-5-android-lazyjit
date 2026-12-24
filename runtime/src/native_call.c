@@ -231,19 +231,40 @@ void w64_native_call(CPU *c, uint64_t fn)
     case NK_PRESENT1:
         c->rax = (uint64_t)(uint32_t)hp_native_present(kind, AP(0), fn, AU(1), AU(2), AP(3));
         break;
-    case NK_CREATE_SC:          /* (this, device, DXGI_SWAP_CHAIN_DESC*, out) */
-        w64_log("[dxgi] CreateSwapChain %ux%u fmt %u, %u buffers, effect %u, flags %#x, windowed %u, hwnd %#llx",
+    case NK_CREATE_SC: {        /* (this, device, DXGI_SWAP_CHAIN_DESC*, out) */
+        /* True selected backbuffer: game asked 1920x1080 even when user
+           selected 1600x900 (x render scale) -> GPU rendered 1080p, heat.
+           Override desc w/h to W64_RENDER_SIZE before DXVK sees it. */
+        unsigned bw = 0, bh = 0;
+        const char *rsz = getenv("W64_RENDER_SIZE");
+        if (rsz) sscanf(rsz, "%ux%u", &bw, &bh);
+        unsigned gw = rd32(A(2)), gh = rd32(A(2) + 4);
+        if (bw && bh && (gw != bw || gh != bh)) { wr32(A(2), bw); wr32(A(2) + 4, bh); }
+        w64_log("[dxgi] CreateSwapChain %ux%u fmt %u, %u buffers, effect %u, flags %#x, windowed %u, hwnd %#llx (game asked %ux%u scale=%s)",
                 rd32(A(2)), rd32(A(2) + 4), rd32(A(2) + 16), rd32(A(2) + 40), rd32(A(2) + 64), rd32(A(2) + 68), rd32(A(2) + 56),
-                (unsigned long long)rd64(A(2) + 48));
-        goto generic;
-    case NK_CREATE_SC_HWND:     /* (this, device, hwnd, DXGI_SWAP_CHAIN_DESC1*, fullscreen desc*, output, out) */
-        w64_log("[dxgi] CreateSwapChainForHwnd %#llx: %ux%u fmt %u, %u buffers, scaling %u, effect %u, flags %#x, fullscreen desc %s windowed %u",
+                (unsigned long long)rd64(A(2) + 48), gw, gh,
+                getenv("W64_RENDER_SCALE") ? getenv("W64_RENDER_SCALE") : "?");
+        goto generic; }
+    case NK_CREATE_SC_HWND: {   /* (this, device, hwnd, DXGI_SWAP_CHAIN_DESC1*, fullscreen desc*, output, out) */
+        unsigned bw = 0, bh = 0;
+        const char *rsz = getenv("W64_RENDER_SIZE");
+        if (rsz) sscanf(rsz, "%ux%u", &bw, &bh);
+        unsigned gw = rd32(A(3)), gh = rd32(A(3) + 4);
+        if (bw && bh && (gw != bw || gh != bh)) { wr32(A(3), bw); wr32(A(3) + 4, bh); }
+        w64_log("[dxgi] CreateSwapChainForHwnd %#llx: %ux%u fmt %u, %u buffers, scaling %u, effect %u, flags %#x, fullscreen desc %s windowed %u (game asked %ux%u)",
                 (unsigned long long)A(2), rd32(A(3)), rd32(A(3) + 4), rd32(A(3) + 8), rd32(A(3) + 24), rd32(A(3) + 28),
-                rd32(A(3) + 32), rd32(A(3) + 40), A(4) ? "yes" : "no", A(4) ? rd32(A(4) + 16) : 1);
-        goto generic;
-    case NK_RESIZE_BUFFERS:     /* (this, count, w, h, fmt, flags) */
+                rd32(A(3) + 32), rd32(A(3) + 40), A(4) ? "yes" : "no", A(4) ? rd32(A(4) + 16) : 1, gw, gh);
+        goto generic; }
+    case NK_RESIZE_BUFFERS: {   /* (this, count, w, h, fmt, flags) */
+        unsigned bw = 0, bh = 0;
+        const char *rsz = getenv("W64_RENDER_SIZE");
+        if (rsz) sscanf(rsz, "%ux%u", &bw, &bh);
+        if (bw && bh && AU(2) && AU(3) && (AU(2) != bw || AU(3) != bh)) {
+            w64_log("[dxgi] ResizeBuffers override %ux%u -> %ux%u", AU(2), AU(3), bw, bh);
+            c->r8 = bw; c->r9 = bh;
+        }
         w64_log("[dxgi] ResizeBuffers(%u, %ux%u, fmt %u, flags %#x)", AU(1), AU(2), AU(3), AU(4), AU(5));
-        goto generic;
+        goto generic; }
     generic:
     default:
         if (kind >= 40) {

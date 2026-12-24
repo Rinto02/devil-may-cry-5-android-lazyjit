@@ -331,9 +331,9 @@ public class Dmc5Activity extends SDLActivity {
         nativeSetenv("W64_SAVEDIR", saveDir);
 
         /* FPS cap from launcher Options (30/60/90/120/Unlimited=0, default 120) */
-        int fpsCap = (in != null && in.hasExtra("fps_cap")) ? in.getIntExtra("fps_cap", 120)
-                : Integer.parseInt(prefs.getString("fps_cap", "120"));
-        if (fpsCap != 0 && fpsCap != 30 && fpsCap != 60 && fpsCap != 90 && fpsCap != 120) fpsCap = 120;
+        int fpsCap = (in != null && in.hasExtra("fps_cap")) ? in.getIntExtra("fps_cap", 60)
+                : Integer.parseInt(prefs.getString("fps_cap", "60"));
+        if (fpsCap != 0 && fpsCap != 30 && fpsCap != 60 && fpsCap != 90 && fpsCap != 120) fpsCap = 60;
         String gfxPreset = (in != null && in.hasExtra("gfx_preset")) ? in.getStringExtra("gfx_preset")
                 : prefs.getString("gfx_preset", "low");
         nativeSetenv("W64_GFX_PRESET", gfxPreset);
@@ -381,9 +381,19 @@ public class Dmc5Activity extends SDLActivity {
            mismatched and the screen stayed black while presents ran. */
         String resMode = (in != null && in.hasExtra("res_mode")) ? in.getStringExtra("res_mode") : prefs.getString("res_mode", "720");
         if (!"native".equals(resMode)) {
-            int sw = "540".equals(resMode) ? 960 : "900".equals(resMode) ? 1600 : "1080".equals(resMode) ? 1920 : 1280;
-            int sh = sw * 9 / 16;
-            Log.i("DevilMayCry5", "[render] exact surface " + sw + "x" + sh + " res_mode=" + resMode);
+            int selW = "540".equals(resMode) ? 960 : "900".equals(resMode) ? 1600 : "1080".equals(resMode) ? 1920 : 1280;
+            int selH = selW * 9 / 16;
+            int scale = (in != null && in.hasExtra("render_scale")) ? in.getIntExtra("render_scale", 85)
+                    : Integer.parseInt(prefs.getString("render_scale", "85"));
+            if (scale != 100 && scale != 85 && scale != 70) scale = 85;
+            /* Render Scale: internal backbuffer = selected x scale (GPU pressure
+               down ~28% at 85, ~51% at 70 vs selected; compositor upscales). */
+            int sw = Math.max(320, (selW * scale / 100) & ~1);
+            int sh = Math.max(180, (selH * scale / 100) & ~1);
+            nativeSetenv("W64_RENDER_SCALE", String.valueOf(scale));
+            nativeSetenv("W64_SELECTED_SIZE", selW + "x" + selH);
+            Log.i("DevilMayCry5", "[render] selected " + selW + "x" + selH + " scale=" + scale
+                    + " backbuffer " + sw + "x" + sh + " res_mode=" + resMode);
             mSurface.setLayoutParams(new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             mSurface.getHolder().setFixedSize(sw, sh);
             nativeSetenv("W64_RENDER_SIZE", sw + "x" + sh);

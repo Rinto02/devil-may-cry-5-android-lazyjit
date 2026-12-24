@@ -617,6 +617,7 @@ static uint64_t mono_us() { return mono_ns() / 1000ull; }
 /* Precision monotonic frame pacer driven by W64_FPS_CAP (or HP_FPS_LIMIT override; 0 = uncapped).
  * Prevents 120 Hz MAILBOX displays from spinning menus/loading at 150-300 fps and heating the SoC,
  * and locks 30 FPS mode to exact 33.33 ms intervals (4x divider on 120 Hz, 2x on 60 Hz). */
+int hp_eff_cap_state = 0;
 static void pace_frame_if_capped() {
     static int cap = -2;
     if (cap == -2) {
@@ -630,14 +631,38 @@ static void pace_frame_if_capped() {
         if (cap > 0) w64_log("[dxgi] frame pacer active: %d fps (%.2f ms)", cap, 1000.0 / cap);
     }
     if (cap <= 0) return;
-    /* Menu/loading presents at 120 fps are pure heat: cap first 60 s at 30,
-       then the user FPS cap applies for gameplay. Zero-spin sleep below. */
-    static uint64_t t_start = 0;
+    /* State-based menu/loading cap (not a timer): if the game submits frames
+       faster than ~12 ms sustained it is in a light menu/loading scene ->
+       30 fps is plenty and stops 120 fps menu heat. Heavy gameplay submits
+       slower -> user cap applies. Hysteresis over 45-frame windows. */
+    static uint64_t last_submit = 0;
+    static int light_frames = 0, heavy_frames = 0, light_scene = 1;
     uint64_t now0 = mono_ns();
-    if (!t_start) t_start = now0;
-    int eff = (now0 - t_start < 60000000000ull && cap > 30) ? 30 : cap;
+    if (last_submit) {
+        double submit_ms = (now0 - last_submit) / 1e6;
+        if (submit_ms < 12.0) { if (++light_frames >= 45) { light_scene = 1; light_frames = 0; } heavy_frames = 0; }
+        else if (submit_ms > 14.0) { if (++heavy_frames >= 20) { light_scene = 0; heavy_frames = 0; } light_frames = 0; }
+    }
+    last_submit = now0;
+    int eff = (light_scene && cap > 30) ? 30 : cap;
+    /* Thermal governor (safety, not the 60 fps plan): battery temp checked
+       every 5 s; >=37C eff max 60, >=39C eff 30. */
+    static uint64_t therm_next = 0;
+    static int therm_cap = 0, batt_t10 = -1;
+    if (now0 >= therm_next) {
+        therm_next = now0 + 5000000000ull;
+        FILE* bf = fopen("/sys/class/power_supply/battery/temp", "r");
+        if (bf) { int v = -1; if (fscanf(bf, "%d", &v) == 1 && v > 0 && v < 800) batt_t10 = v; fclose(bf); }
+        int tc = batt_t10 >= 390 ? 30 : batt_t10 >= 370 ? 60 : 0;
+        if (tc != therm_cap) {
+            therm_cap = tc;
+            w64_log("[thermal] batt=%.1fC eff_max=%d", batt_t10 / 10.0, therm_cap ? therm_cap : cap);
+        }
+    }
+    if (therm_cap && eff > therm_cap) eff = therm_cap;
     static int logged_eff = 0;
-    if (eff != logged_eff) { logged_eff = eff; w64_log("[perf] pacer eff_cap=%d user_cap=%d (menu/loading 30 for first 60s)", eff, cap); }
+    if (eff != logged_eff) { logged_eff = eff; w64_log("[perf] pacer eff_cap=%d user_cap=%d light_scene=%d batt=%.1fC", eff, cap, light_scene, batt_t10 / 10.0); }
+    extern int hp_eff_cap_state; hp_eff_cap_state = eff;
     static uint64_t next_ns = 0;
     const uint64_t period_ns = 1000000000ull / (uint64_t)eff;
     uint64_t now = mono_ns();
@@ -736,8 +761,10 @@ extern "C" int32_t hp_native_present(int kind, void* self, uint64_t fn, uint32_t
             uint64_t compiled = 0, cached = 0;
             if (w64_jit_stats) w64_jit_stats(&compiled, &cached);
             unsigned long dn = n - n0;
-            w64_log("[perf] %.1f fps frametime=%.1fms jit_cache_loaded=%llu jit_compiled_new=%llu (+%llu/5s) presents=%lu present_bad=%lu cpu_gpu_split=gpu-render cpu-jit/dxvk-async3",
-                    dn / el, dn ? 1000.0 * el / dn : 0.0,
+            w64_log("[perf] %.1f fps frametime=%.1fms eff_cap=%d scale=%s backbuffer=%s jit_cache_loaded=%llu jit_compiled_new=%llu (+%llu/5s) presents=%lu present_bad=%lu cpu_gpu_split=gpu-render cpu-jit/dxvk-async2",
+                    dn / el, dn ? 1000.0 * el / dn : 0.0, hp_eff_cap_state,
+                    getenv("W64_RENDER_SCALE") ? getenv("W64_RENDER_SCALE") : "?",
+                    getenv("W64_RENDER_SIZE") ? getenv("W64_RENDER_SIZE") : "?",
                     (unsigned long long)cached, (unsigned long long)compiled,
                     (unsigned long long)(compiled - comp0), n, bad);
             t0 = t; n0 = n; comp0 = compiled;

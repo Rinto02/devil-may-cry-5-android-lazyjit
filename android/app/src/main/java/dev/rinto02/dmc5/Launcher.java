@@ -48,7 +48,7 @@ public class Launcher extends Activity {
     private TextView status;
     private ProgressBar bar;
     private Button play, importBtn, packBtn, cancelBtn;
-    private Button drvBtn, gfxBtn, resBtn, fpsBtn, importDrvBtn, removeDrvBtn, exportLogBtn;
+    private Button drvBtn, gfxBtn, resBtn, fpsBtn, scaleBtn, importDrvBtn, removeDrvBtn, exportLogBtn;
     private LinearLayout removeDrvRow;
     private android.os.ParcelFileDescriptor packFd;
     private GameImporter importer;
@@ -179,15 +179,19 @@ public class Launcher extends Activity {
                     : "1080".equals(r) ? "1920x1080" : "1280x720";
             resBtn.setText("< " + lbl + " >");
         }
+        if (scaleBtn != null) {
+            String s = p.getString("render_scale", "85");
+            scaleBtn.setText("< " + s + "% >");
+        }
         if (fpsBtn != null) {
-            String f = p.getString("fps_cap", "120");
+            String f = p.getString("fps_cap", "60");
             fpsBtn.setText("< " + ("0".equals(f) ? "Unlimited" : f + " FPS") + " >");
         }
     }
 
     private void cyclePref(String key, String[] vals) {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        String cur = p.getString(key, "fps_cap".equals(key) ? "120" : vals[0].equals("low") ? "low" : "720");
+        String cur = p.getString(key, "fps_cap".equals(key) ? "60" : "render_scale".equals(key) ? "85" : vals[0].equals("low") ? "low" : "720");
         int idx = java.util.Arrays.asList(vals).indexOf(cur);
         p.edit().putString(key, vals[(idx + 1) % vals.length]).apply();
         updateSettingButtons();
@@ -222,7 +226,7 @@ public class Launcher extends Activity {
 
     private void appendDiagnosticHeader(StringBuilder sb) {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        sb.append("=== Devil May Cry 5 Android Diagnostic Header ===\n[dmc5-jit-v2] profile exe=DevilMayCry5.exe size=136837096 entry_rva=0x4492134 dx11=forced cap=").append(p.getString("fps_cap", "120")).append("\n");
+        sb.append("=== Devil May Cry 5 Android Diagnostic Header ===\n[dmc5-jit-v2] profile exe=DevilMayCry5.exe size=136837096 entry_rva=0x4492134 dx11=forced cap=").append(p.getString("fps_cap", "60")).append("\n");
         boolean hasAot = Dmc5Activity.hasBundledAot(this);
         sb.append("App: v").append(BuildConfig.VERSION_NAME)
           .append(" (code ").append(BuildConfig.VERSION_CODE)
@@ -233,7 +237,7 @@ public class Launcher extends Activity {
             sb.append(" / SoC ").append(Build.SOC_MODEL);
         }
         sb.append(")\n");
-        sb.append("Settings: fps=").append(p.getString("fps_cap", "120")).append(" driver=")
+        sb.append("Settings: fps=").append(p.getString("fps_cap", "60")).append(" scale=").append(p.getString("render_scale", "85")).append(" driver=")
           .append(p.getString(VulkanDriverManager.PREF_DRIVER_MODE, "auto")).append('\n');
         VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
         if (cd != null) {
@@ -549,6 +553,9 @@ public class Launcher extends Activity {
         resBtn = panelButton("", () -> cyclePref("res_mode",
                 new String[]{"540", "720", "900", "1080"}));
         optRows.addView(row("Resolution", resBtn));
+        scaleBtn = panelButton("", () -> cyclePref("render_scale",
+                new String[]{"100", "85", "70"}));
+        optRows.addView(row("Render Scale", scaleBtn));
         fpsBtn = panelButton("", () -> cyclePref("fps_cap",
                 new String[]{"30", "60", "90", "120", "0"}));
         optRows.addView(row("FPS Cap", fpsBtn));
@@ -710,8 +717,13 @@ public class Launcher extends Activity {
         root.addOnLayoutChangeListener((v, l, t, r, bot, ol, ot, orr, obot) -> {
             int w = r - l, h = bot - t;
             if (w <= 0 || h <= 0) return;
+            int wantW = (int) (w * 0.41f);
+            /* Guard: setLayoutParams on every layout change re-requested
+               layout inside the layout pass (184 requestLayout warnings,
+               CPU heat in launcher). Only apply on real size change. */
+            if (leftFrame.getWidth() == wantW && leftFrame.getHeight() == h) return;
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                    (int) (w * 0.41f), h, Gravity.LEFT);
+                    wantW, h, Gravity.LEFT);
             leftFrame.setLayoutParams(lp);
         });
 
@@ -724,6 +736,9 @@ public class Launcher extends Activity {
         root.addView(stats, statsLp);
         stats.start();
 
+        { SharedPreferences pp = getSharedPreferences(PREFS, MODE_PRIVATE);
+          if (!pp.getBoolean("cap60_v046", false))
+              pp.edit().putString("fps_cap", "60").putBoolean("cap60_v046", true).apply(); }
         setContentView(root);
         updateSettingButtons();
         refresh();
@@ -839,7 +854,8 @@ public class Launcher extends Activity {
         i.putExtra("save_dir", saveDir(this).getAbsolutePath());
         i.putExtra("res_mode", p.getString("res_mode", "720"));
         i.putExtra("gfx_preset", p.getString("gfx_preset", "low"));
-        try { i.putExtra("fps_cap", Integer.parseInt(p.getString("fps_cap", "120"))); } catch (Exception e) { i.putExtra("fps_cap", 120); }
+        try { i.putExtra("fps_cap", Integer.parseInt(p.getString("fps_cap", "60"))); } catch (Exception e) { i.putExtra("fps_cap", 60); }
+        try { i.putExtra("render_scale", Integer.parseInt(p.getString("render_scale", "85"))); } catch (Exception e) { i.putExtra("render_scale", 85); }
         VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
         if (cd != null) {
             i.putExtra("vk_driver", "custom");

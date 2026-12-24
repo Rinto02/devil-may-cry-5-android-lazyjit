@@ -593,14 +593,14 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     }
     if (!getenv("DXVK_CONFIG_FILE")) {
         const char *fe0 = getenv("W64_FPS_CAP");
-        int fcap0 = fe0 ? atoi(fe0) : 120; if (fcap0 != 0 && fcap0 != 30 && fcap0 != 60 && fcap0 != 90 && fcap0 != 120) fcap0 = 120; (void)fcap0;
+        int fcap0 = fe0 ? atoi(fe0) : 60; if (fcap0 != 0 && fcap0 != 30 && fcap0 != 60 && fcap0 != 90 && fcap0 != 120) fcap0 = 60; (void)fcap0;
         char confp[1200];
         snprintf(confp, sizeof confp, "%s/dxvk.conf", w64_userdir);
         FILE *cf = fopen(confp, "w");
         if (cf) {
             /* enableAsync: pipeline compile off the loading thread (DLC/mission
              * loading sat at GPU 100% waiting on synchronous shader compiles);
-             * 3 compiler threads: CPU/GPU split without heating all cores. */
+             * 2 compiler threads: CPU/GPU split without heating all cores. */
             fprintf(cf,
                 "d3d11.disableMsaa = True\n"
                 "d3d11.relaxedBarriers = True\n"
@@ -608,9 +608,9 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
                 "dxvk.enableAsync = True\n"
                 "dxvk.numCompilerThreads = %d\n"
                 "dxgi.maxFrameLatency = %d\n",
-                3,
+                2,
                 1);
-            w64_log("[perf] dxvk.conf enableAsync=1 compilerThreads=3 maxFrameLatency=1");
+            w64_log("[perf] dxvk.conf enableAsync=1 compilerThreads=2 maxFrameLatency=1");
             fclose(cf);
             setenv("DXVK_CONFIG_FILE", confp, 0);
         }
@@ -641,7 +641,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     if (rs) sscanf(rs, "%dx%d", &g_sw, &g_sh);
     if (g_sw < g_sh) { int t = g_sw; g_sw = g_sh; g_sh = t; }
     const char *fps_env = getenv("W64_FPS_CAP");
-    int fps_cap = fps_env ? atoi(fps_env) : 120; if (fps_cap != 0 && fps_cap != 30 && fps_cap != 60 && fps_cap != 90 && fps_cap != 120) fps_cap = 120;
+    int fps_cap = fps_env ? atoi(fps_env) : 60; if (fps_cap != 0 && fps_cap != 30 && fps_cap != 60 && fps_cap != 90 && fps_cap != 120) fps_cap = 60;
     w64_log("[fps] cap=%d%s", fps_cap, fps_cap == 0 ? " (unlimited)" : "");
     const char *preset = getenv("W64_GFX_PRESET");
     if (!preset || !*preset) preset = "low";
@@ -657,6 +657,9 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     w64_log("[diag] %s", dmc5GetVulkanDriverSummary());
     w64_log("[dmc5-jit-v2] profile exe=DevilMayCry5.exe size=136837096 sha256=1ba17bb03b4666be03e42fe04f214bea23898765a2d37934da73b045320ac6d5 entry_rva=0x4492134 dx11=forced");
     w64_log("[diag] Render: %dx%d | Graphics: %s | FPS cap: %d | JIT: dmc5jit", g_sw, g_sh, preset, fps_cap);
+    w64_log("[render] selected=%s scale=%s backbuffer=%dx%d", getenv("W64_SELECTED_SIZE") ? getenv("W64_SELECTED_SIZE") : "?", getenv("W64_RENDER_SCALE") ? getenv("W64_RENDER_SCALE") : "?", g_sw, g_sh);
+    w64_log("[runtime-audit] swapchain-override=on menu-cap=state30 thermal-governor=37/39 pacer=zero-spin-sleep dlc-log=cached dxvk-async=2 maxFrameLatency=1 mega-cs-guard=%s (qualcomm-proprietary only, >200KB CS skipped) hud=500ms launcher-stats=1000ms layout-loop=guarded save-write=identical-skip",
+            getenv("HP_ADRENO_SAFE_CS") && !strcmp(getenv("HP_ADRENO_SAFE_CS"), "0") ? "off" : "on");
     w64_log("[diag] Game: %s | User: %s | Saves: %s", w64_gamedir, w64_userdir,
             getenv("W64_SAVEDIR") ? getenv("W64_SAVEDIR") : "(default)");
     {
