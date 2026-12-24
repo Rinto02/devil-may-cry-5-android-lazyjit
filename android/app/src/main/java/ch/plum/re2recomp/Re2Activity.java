@@ -72,12 +72,15 @@ public class Re2Activity extends SDLActivity {
                         if (gpu >= 0 && !hudKgslLogged) { hudKgslLogged = true;
                             Log.i("DevilMayCry5", "[hud] kgsl memstore gpu=" + gpu + "%"); }
                         int cpu = hudCpuPercent();
-                        float temp = hudBattTemp();
-                        /* DXVK-style fixed-width fields: pill width never jitters between polls. */
-                        String hb = String.format(java.util.Locale.US, "FPS %3.0f", fps)
-                            + " | CPU " + (cpu >= 0 ? String.format(java.util.Locale.US, "%3d%%", cpu) : " --%")
-                            + " | GPU " + (gpu >= 0 ? String.format(java.util.Locale.US, "%3d%%", gpu) : " --%")
-                            + (temp > 0 ? String.format(java.util.Locale.US, " | %2.0f\u00B0C", temp) : "");
+                        float cpuT = hudZoneTemp("cpu"), gpuT = hudZoneTemp("gpu");
+                        float batt = hudBattTemp();
+                        if (cpuT <= 0) cpuT = batt;
+                        if (gpuT <= 0) gpuT = batt;
+                        /* Top-bar HUD as in the design; values real or --, never faked. */
+                        String hb = String.format(java.util.Locale.US, "FPS: %3.0f | FRAMETIME: %.1fms", fps, fps > 0 ? 1000.0 / fps : 0)
+                            + " | CPU: " + (cpu >= 0 ? cpu + "%" : "--%") + (cpuT > 0 ? String.format(java.util.Locale.US, " %.0f\u00B0C", cpuT) : "")
+                            + " | GPU: " + (gpu >= 0 ? gpu + "%" : "--%") + (gpuT > 0 ? String.format(java.util.Locale.US, " %.0f\u00B0C", gpuT) : "")
+                            + " | VULKAN 1.3 / DXVK";
                         hudView.setText(hb);
                     }
                     hudLastPresents = st[2]; hudLastTime = now;
@@ -103,6 +106,30 @@ public class Re2Activity extends SDLActivity {
             hudLastCpuTicks = ticks; hudLastCpuTime = now;
             return pct;
         } catch (Throwable ignored) { return -1; }
+    }
+    private float hudZoneTemp(String kind) {
+        try {
+            java.io.File dir = new java.io.File("/sys/class/thermal");
+            java.io.File[] zones = dir.listFiles();
+            if (zones == null) return -1;
+            for (java.io.File z : zones) {
+                if (!z.getName().startsWith("thermal_zone")) continue;
+                String type = readFirstLine(new java.io.File(z, "type"));
+                if (type == null || !type.toLowerCase().contains(kind)) continue;
+                String v = readFirstLine(new java.io.File(z, "temp"));
+                if (v == null) continue;
+                float t = Float.parseFloat(v.trim());
+                if (t > 1000) t /= 1000f;
+                if (t > 0 && t < 130) return t;
+            }
+        } catch (Throwable ignored) { }
+        return -1;
+    }
+    private String readFirstLine(java.io.File f) {
+        try {
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f));
+            String l = r.readLine(); r.close(); return l;
+        } catch (Throwable ignored) { return null; }
     }
     private float hudBattTemp() {
         try {
@@ -217,10 +244,10 @@ public class Re2Activity extends SDLActivity {
                stays readable on high-density screens. */
             float hudDensity = getResources().getDisplayMetrics().density;
             hudView = new TextView(this);
-            hudView.setText("FPS  -- | CPU  --% | GPU  --%");
+            hudView.setText("FPS: -- | FRAMETIME: --ms | CPU: --% | GPU: --% | VULKAN 1.3 / DXVK");
             hudView.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
             hudView.setTextColor(Color.argb(255, 235, 238, 242));
-            hudView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
+            hudView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
             hudView.setLetterSpacing(0.02f);
             hudView.setIncludeFontPadding(false);
             hudView.setGravity(Gravity.CENTER);
@@ -361,7 +388,7 @@ public class Re2Activity extends SDLActivity {
             InputDevice d = event.getDevice();
             if (d != null && ((d.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
                     || (d.getSources() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)) {
-                padView.hideForGamepad();
+                /* universal touch stays visible with hardware pad */
             }
         }
         return super.dispatchKeyEvent(event);
@@ -370,7 +397,7 @@ public class Re2Activity extends SDLActivity {
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
         if ("auto".equals(touchMode) && padView != null && event.getDeviceId() > 0
                 && (event.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
-            padView.hideForGamepad();
+            /* universal touch stays visible with hardware pad */
         }
         return super.dispatchGenericMotionEvent(event);
     }

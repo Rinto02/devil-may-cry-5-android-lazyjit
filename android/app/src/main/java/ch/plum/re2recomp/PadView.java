@@ -22,19 +22,34 @@ public class PadView extends View {
     static final int LT = 1 << 16, RT = 1 << 17;
 
     private static final class Btn {
-        final String label; final int bits; final RectF r = new RectF(); final boolean round;
-        Btn(String label, int bits, boolean round) { this.label = label; this.bits = bits; this.round = round; }
+        final String label; final String sub; final int bits; final RectF r = new RectF(); final boolean round;
+        final int tint;
+        Btn(String label, String sub, int bits, boolean round, int tint) {
+            this.label = label; this.sub = sub; this.bits = bits; this.round = round; this.tint = tint;
+        }
     }
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), stroke = new Paint(Paint.ANTI_ALIAS_FLAG),
             text = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /* DMC5 layout (user design): Y melee, X shoot, B special/style, A jump,
+       RB dodge/lock-on, LB Devil Trigger, RS special, Taunt = Back/View. */
     private final Btn[] btns = {
-        new Btn("A", A, true), new Btn("B", B, true), new Btn("X", X, true), new Btn("Y", Y, true),
-        new Btn("LB", LB, false), new Btn("RB", RB, false), new Btn("LT", LT, false), new Btn("RT", RT, false),
-        new Btn("Map", BACK, false), new Btn("Start", START, false),
-        new Btn("LS", LS, true), new Btn("RS", RS, true),
-        new Btn("↑", DPAD_UP, false), new Btn("↓", DPAD_DOWN, false),
-        new Btn("←", DPAD_LEFT, false), new Btn("→", DPAD_RIGHT, false),
+        new Btn("\u2694", "MELEE ATTACK\nY", Y, true, 0xFFD8A84E),
+        new Btn("\u2316", "SHOOT / RANGED\nX", X, true, 0xFF7FD4E8),
+        new Btn("\u2726", "SPECIAL / STYLE\nB", B, true, 0xFFE86A6A),
+        new Btn("\u2B06", "JUMP\nA", A, true, 0xFF7FE8A8),
+        new Btn("RB", "DODGE /\nLOCK-ON", RB, true, 0xFFB8C4D4),
+        new Btn("\u2620", "DEVIL TRIGGER\nLB", LB, true, 0xFF7FA8E8),
+        new Btn("\u2727", "DOPPELGANGER /\nSPECIAL  RS", RS, true, 0xFFB8C4D4),
+        new Btn("\u263A", "TAUNT", BACK, true, 0xFFB8C4D4),
+        new Btn("WEAPON \u25C0  LT", "", LT, false, 0xFF7FD4E8),
+        new Btn("RT  WEAPON \u25B6", "", RT, false, 0xFF7FD4E8),
+        new Btn("\u25B2", "D-PAD", DPAD_UP, false, 0xFFB8C4D4),
+        new Btn("\u25BC", "", DPAD_DOWN, false, 0xFFB8C4D4),
+        new Btn("\u25C0", "", DPAD_LEFT, false, 0xFFB8C4D4),
+        new Btn("\u25B6", "", DPAD_RIGHT, false, 0xFFB8C4D4),
+        new Btn("LS", "", LS, true, 0xFF7FD4E8),
+        new Btn("START", "", START, false, 0xFFB8C4D4),
     };
     private final RectF toggle = new RectF();
     private boolean shown;
@@ -69,9 +84,8 @@ public class PadView extends View {
 
     public PadView(Context c, String touchMode) {
         super(c);
-        if ("on".equals(touchMode)) shown = true;
-        else if ("off".equals(touchMode)) shown = false;
-        else shown = !hasHardwareGamepad();
+        /* Universal touch: always on unless explicitly off; hardware pad coexists. */
+        shown = !"off".equals(touchMode);
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeWidth(3f);
         stroke.setColor(Color.argb(170, 255, 255, 255));
@@ -81,60 +95,77 @@ public class PadView extends View {
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         float u = Math.min(w, h) / 12f;
-        stickR = u * 1.55f; stickCx = u * 2.3f; stickCy = h - u * 2.5f;
-        float cx = w - u * 2.5f, cy = h - u * 2.7f, b = u * 0.72f, d = u * 1.22f;
-        btns[0].r.set(cx - b, cy + d - b, cx + b, cy + d + b);   // A bottom
-        btns[1].r.set(cx + d - b, cy - b, cx + d + b, cy + b);   // B right
-        btns[2].r.set(cx - d - b, cy - b, cx - d + b, cy + b);   // X left
-        btns[3].r.set(cx - b, cy - d - b, cx + b, cy - d + b);   // Y top
-        float sw = u * 2.1f, sh = u * 0.9f;
-        btns[4].r.set(u * 0.5f, h - u * 6.4f, u * 0.5f + sw, h - u * 6.4f + sh);         // LB
-        btns[6].r.set(u * 0.5f, h - u * 7.6f, u * 0.5f + sw, h - u * 7.6f + sh);         // LT (Aim)
-        btns[5].r.set(w - u * 0.5f - sw, h - u * 6.4f, w - u * 0.5f, h - u * 6.4f + sh); // RB
-        btns[7].r.set(w - u * 0.5f - sw, h - u * 7.6f, w - u * 0.5f, h - u * 7.6f + sh); // RT (Fire)
-        btns[8].r.set(w / 2f - u * 2.5f, u * 0.4f, w / 2f - u * 0.35f, u * 1.2f);        // Back (Map)
-        btns[9].r.set(w / 2f + u * 0.35f, u * 0.4f, w / 2f + u * 2.5f, u * 1.2f);        // Start
-        float sb = u * 0.52f;
-        btns[10].r.set(stickCx + stickR * 1.25f - sb, stickCy + stickR * 0.85f - sb, stickCx + stickR * 1.25f + sb, stickCy + stickR * 0.85f + sb);
-        /* Dedicated Right Analog Stick (camera look) between D-Pad and face buttons */
-        rStickR = u * 1.35f;
-        rStickCx = w - u * 6.3f;
-        rStickCy = h - u * 2.5f;
-        btns[11].r.set(rStickCx - rStickR * 1.25f - sb, rStickCy + rStickR * 0.85f - sb, rStickCx - rStickR * 1.25f + sb, rStickCy + rStickR * 0.85f + sb);
-        /* D-Pad (RE2 Quick Weapon Slots) positioned cleanly right of the left stick */
-        float dcx = stickCx + u * 3.1f, dcy = h - u * 4.4f, db = u * 0.48f, dd = u * 1.06f;
-        btns[12].r.set(dcx - db, dcy - dd - db, dcx + db, dcy - dd + db); // Up
-        btns[13].r.set(dcx - db, dcy + dd - db, dcx + db, dcy + dd + db); // Down
-        btns[14].r.set(dcx - dd - db, dcy - db, dcx - dd + db, dcy + db); // Left
-        btns[15].r.set(dcx + dd - db, dcy - db, dcx + dd + db, dcy + db); // Right
-        toggle.set(w - u * 2.0f, u * 0.4f, w - u * 0.4f, u * 1.2f);
+        /* Left stick: big ring bottom-left, as in the design. */
+        stickR = h * 0.145f; stickCx = w * 0.105f; stickCy = h * 0.79f;
+        rStickR = stickR; rStickCx = -9999; rStickCy = -9999; /* camera = drag look, no RS stick drawn */
+        /* Right cluster, positions from the design (fractions of w/h). */
+        place(0, w * 0.835f, h * 0.545f, h * 0.085f);  // Y melee
+        place(1, w * 0.765f, h * 0.645f, h * 0.072f);  // X shoot
+        place(2, w * 0.925f, h * 0.635f, h * 0.072f);  // B special
+        place(3, w * 0.835f, h * 0.845f, h * 0.072f);  // A jump
+        place(4, w * 0.835f, h * 0.695f, h * 0.052f);  // RB dodge
+        place(5, w * 0.925f, h * 0.845f, h * 0.085f);  // LB Devil Trigger
+        place(6, w * 0.925f, h * 0.465f, h * 0.055f);  // RS special
+        place(7, w * 0.745f, h * 0.845f, h * 0.052f);  // Taunt
+        btns[8].r.set(w * 0.035f, h * 0.445f, w * 0.145f, h * 0.50f);   // LT weapon
+        btns[9].r.set(w * 0.155f, h * 0.445f, w * 0.265f, h * 0.50f);   // RT weapon
+        float dcx = w * 0.245f, dcy = h * 0.625f, db = h * 0.032f, dd = h * 0.072f;
+        place(10, dcx, dcy - dd, db); place(11, dcx, dcy + dd, db);
+        place(12, dcx - dd, dcy, db); place(13, dcx + dd, dcy, db);
+        place(14, stickCx + stickR * 1.15f, stickCy + stickR * 0.95f, h * 0.035f); // LS click
+        btns[15].r.set(w - u * 3.4f, u * 1.35f, w - u * 1.35f, u * 2.0f);          // START under gear
+        toggle.set(w - u * 1.15f, u * 0.35f, w - u * 0.35f, u * 1.15f);            // gear
         text.setTextSize(u * 0.42f);
     }
 
+    private void place(int i, float cx, float cy, float r) { btns[i].r.set(cx - r, cy - r, cx + r, cy + r); }
+
     @Override protected void onDraw(Canvas cv) {
-        fill.setColor(Color.argb(95, 0, 0, 0));
-        cv.drawRoundRect(toggle, 12, 12, fill);
-        cv.drawRoundRect(toggle, 12, 12, stroke);
-        cv.drawText(shown ? "Pad ✕" : "Pad", toggle.centerX(), toggle.centerY() + text.getTextSize() / 3, text);
+        float u = Math.min(getWidth(), getHeight()) / 12f;
+        /* Settings gear, top-right (toggles the touch layout). */
+        fill.setColor(Color.argb(140, 10, 14, 20));
+        cv.drawRoundRect(toggle, u * 0.18f, u * 0.18f, fill);
+        cv.drawRoundRect(toggle, u * 0.18f, u * 0.18f, stroke);
+        float gs = text.getTextSize(); text.setTextSize(u * 0.55f);
+        cv.drawText("\u2699", toggle.centerX(), toggle.centerY() + text.getTextSize() / 3, text);
+        text.setTextSize(gs);
         if (!shown) return;
-        fill.setColor(Color.argb(58, 255, 255, 255));
+        /* Left analog ring with tick marks + LS knob. */
+        fill.setColor(Color.argb(45, 20, 40, 55));
         cv.drawCircle(stickCx, stickCy, stickR, fill);
+        stroke.setColor(Color.argb(200, 127, 212, 232));
         cv.drawCircle(stickCx, stickCy, stickR, stroke);
-        fill.setColor(Color.argb(145, 255, 255, 255));
-        cv.drawCircle(stickCx + lx * stickR, stickCy - ly * stickR, stickR * 0.4f, fill);
-        /* Right Analog Stick (Camera Look) */
-        fill.setColor(Color.argb(58, 255, 255, 255));
-        cv.drawCircle(rStickCx, rStickCy, rStickR, fill);
-        cv.drawCircle(rStickCx, rStickCy, rStickR, stroke);
-        fill.setColor(Color.argb(145, 255, 255, 255));
-        cv.drawCircle(rStickCx + rx * rStickR, rStickCy - ry * rStickR, rStickR * 0.4f, fill);
-        for (Btn b : btns) {
-            boolean down = (held & b.bits) != 0;
-            fill.setColor(down ? Color.argb(175, 218, 56, 58) : Color.argb(75, 0, 0, 0));
-            if (b.round) { cv.drawOval(b.r, fill); cv.drawOval(b.r, stroke); }
-            else { cv.drawRoundRect(b.r, 14, 14, fill); cv.drawRoundRect(b.r, 14, 14, stroke); }
-            cv.drawText(b.label, b.r.centerX(), b.r.centerY() + text.getTextSize() / 3, text);
+        cv.drawCircle(stickCx, stickCy, stickR * 0.82f, stroke);
+        for (int i = 0; i < 8; i++) {
+            double an = i * Math.PI / 4;
+            cv.drawLine(stickCx + (float) Math.cos(an) * stickR * 0.9f, stickCy + (float) Math.sin(an) * stickR * 0.9f,
+                        stickCx + (float) Math.cos(an) * stickR, stickCy + (float) Math.sin(an) * stickR, stroke);
         }
+        fill.setColor(Color.argb(170, 30, 45, 60));
+        cv.drawCircle(stickCx + lx * stickR * 0.55f, stickCy - ly * stickR * 0.55f, stickR * 0.38f, fill);
+        cv.drawCircle(stickCx + lx * stickR * 0.55f, stickCy - ly * stickR * 0.55f, stickR * 0.38f, stroke);
+        cv.drawText("LS", stickCx + lx * stickR * 0.55f,
+                    stickCy - ly * stickR * 0.55f + text.getTextSize() / 3, text);
+        stroke.setColor(Color.argb(170, 255, 255, 255));
+        for (Btn btn : btns) {
+            boolean down = (held & btn.bits) != 0;
+            fill.setColor(down ? Color.argb(190, 218, 56, 58) : Color.argb(120, 12, 20, 30));
+            stroke.setColor(down ? Color.WHITE : btn.tint);
+            if (btn.round) { cv.drawOval(btn.r, fill); cv.drawOval(btn.r, stroke); }
+            else { cv.drawRoundRect(btn.r, u * 0.16f, u * 0.16f, fill); cv.drawRoundRect(btn.r, u * 0.16f, u * 0.16f, stroke); }
+            float ts = text.getTextSize();
+            text.setTextSize(btn.round ? btn.r.height() * 0.34f : u * 0.34f);
+            cv.drawText(btn.label, btn.r.centerX(), btn.r.centerY() + text.getTextSize() / 3, text);
+            text.setTextSize(ts);
+            if (!btn.sub.isEmpty()) {
+                float ss = text.getTextSize(); text.setTextSize(u * 0.26f);
+                String[] lines = btn.sub.split("\n");
+                for (int i = 0; i < lines.length; i++)
+                    cv.drawText(lines[i], btn.r.centerX(), btn.r.bottom + u * 0.34f + i * u * 0.3f, text);
+                text.setTextSize(ss);
+            }
+        }
+        stroke.setColor(Color.argb(170, 255, 255, 255));
     }
 
     private int hit(float x, float y) {
