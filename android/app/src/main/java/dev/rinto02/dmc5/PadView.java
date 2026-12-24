@@ -38,16 +38,16 @@ public class PadView extends View {
     /* DMC5 layout (user design): Y melee, X shoot, B special/style, A jump,
        RB dodge/lock-on, LB Devil Trigger, RS special, Taunt = Back/View. */
     private final Btn[] btns = {
-        new Btn("\u2694", "MELEE ATTACK", Y, true, 0xFFD8A84E),
-        new Btn("\u2316", "SHOOT / RANGED", X, true, 0xFF7FD4E8),
-        new Btn("\u2726", "SPECIAL / STYLE", B, true, 0xFFE86A6A),
-        new Btn("\u2B06", "JUMP", A, true, 0xFF7FE8A8),
-        new Btn("RB", "DODGE /\nLOCK-ON", RB, true, 0xFFB8C4D4),
-        new Btn("\u2620", "DEVIL TRIGGER", LB, true, 0xFF7FA8E8),
-        new Btn("\u2727", "DOPPELGANGER /\nSPECIAL", RS, true, 0xFFB8C4D4),
-        new Btn("\u263A", "TAUNT", BACK, true, 0xFFB8C4D4),
-        new Btn("WEAPON \u25C0  LT", "", LT, false, 0xFF7FD4E8),
-        new Btn("RT  WEAPON \u25B6", "", RT, false, 0xFF7FD4E8),
+        new Btn("\u2694", "SWORD ATTACK", Y, true, 0xFFFF3B30),
+        new Btn("\u2316", "GUN FIRE", X, true, 0xFF7FD4E8),
+        new Btn("\u2726", "STYLE ACTION", B, true, 0xFFE86A6A),
+        new Btn("\u2B06", "JUMP / EVADE", A, true, 0xFF7FE8A8),
+        new Btn("RB", "DODGE / DASH", RB, true, 0xFFB8C4D4),
+        new Btn("\u2620", "DEVIL TRIGGER", LB, true, 0xFFB45CFF),
+        new Btn("\u2727", "SPECIAL", RS, true, 0xFFB8C4D4),
+        new Btn("\u263A", "SWAP", BACK, true, 0xFFB8C4D4),
+        new Btn("\u2316", "GUN FIRE", LT, true, 0xFF7FD4E8),
+        new Btn("\u2694", "", RT, false, 0xFF7FD4E8),
         new Btn("\u25B2", "D-PAD", DPAD_UP, false, 0xFFB8C4D4),
         new Btn("\u25BC", "", DPAD_DOWN, false, 0xFFB8C4D4),
         new Btn("\u25C0", "", DPAD_LEFT, false, 0xFFB8C4D4),
@@ -92,24 +92,23 @@ public class PadView extends View {
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         float u = Math.min(w, h) / 12f;
         /* Left stick: big ring bottom-left, as in the design. */
-        stickR = h * 0.118f; stickCx = w * 0.095f; stickCy = h * 0.80f;
-        rStickR = stickR; rStickCx = -9999; rStickCy = -9999; /* camera = drag look, no RS stick drawn */
-        /* Right cluster, positions from the design (fractions of w/h). */
-        place(0, w * 0.838f, h * 0.535f, h * 0.068f);  // Y melee
-        place(1, w * 0.772f, h * 0.632f, h * 0.058f);  // X shoot
-        place(2, w * 0.918f, h * 0.628f, h * 0.058f);  // B special
-        place(3, w * 0.838f, h * 0.832f, h * 0.058f);  // A jump
-        place(4, w * 0.838f, h * 0.690f, h * 0.043f);  // RB dodge
-        place(5, w * 0.918f, h * 0.832f, h * 0.068f);  // LB Devil Trigger
-        place(6, w * 0.918f, h * 0.455f, h * 0.045f);  // RS special
-        place(7, w * 0.755f, h * 0.832f, h * 0.043f);  // Taunt
-        btns[8].r.set(w * 0.035f, h * 0.445f, w * 0.145f, h * 0.50f);   // LT weapon
-        btns[9].r.set(w * 0.155f, h * 0.445f, w * 0.265f, h * 0.50f);   // RT weapon
-        float dcx = w * 0.245f, dcy = h * 0.625f, db = h * 0.032f, dd = h * 0.072f;
+        stickR = h * 0.165f; stickCx = w * 0.135f; stickCy = h * 0.74f;
+        rStickR = stickR; rStickCx = -9999; rStickCy = -9999;
+        place(0, w * 0.850f, h * 0.725f, h * 0.082f);  // sword center red
+        place(1, w * 0.845f, h * 0.565f, h * 0.052f);  // gun fire
+        place(2, w * 0.770f, h * 0.875f, h * 0.052f);  // style
+        place(3, w * 0.925f, h * 0.555f, h * 0.052f);  // jump/evade
+        place(4, w * 0.755f, h * 0.735f, h * 0.052f);  // dodge/dash
+        place(5, w * 0.940f, h * 0.715f, h * 0.058f);  // DT purple
+        place(6, w * 0.850f, h * 0.915f, h * 0.048f);  // special
+        place(7, w * 0.925f, h * 0.885f, h * 0.042f);  // swap
+        place(8, w * 0.775f, h * 0.615f, h * 0.052f);  // gun LT
+        btns[9].r.set(w * 0.500f, h * 0.045f, w * 0.545f, h * 0.135f); // weapon top icon
+        float dcx = w * 0.255f, dcy = h * 0.155f, db = h * 0.020f, dd = h * 0.045f;
         place(10, dcx, dcy - dd, db); place(11, dcx, dcy + dd, db);
         place(12, dcx - dd, dcy, db); place(13, dcx + dd, dcy, db);
-        place(14, stickCx + stickR * 1.15f, stickCy + stickR * 0.95f, h * 0.035f); // LS click
-        btns[15].r.set(w * 0.465f, h * 0.025f, w * 0.535f, h * 0.085f); // START top-center, HUD top-right
+        place(14, w * 0.055f, h * 0.565f, h * 0.035f); // run/LS click
+        btns[15].r.set(w * 0.385f, h * 0.045f, w * 0.430f, h * 0.135f); // pause top-center
         text.setTextSize(u * 0.42f);
     }
 
@@ -146,7 +145,7 @@ public class PadView extends View {
     private void drawBtn(Canvas cv, Btn btn, int idx, float u) {
         boolean down = (held & btn.bits) != 0;
         RectF b = btn.r; float cx = b.centerX(), cy = b.centerY(), r = b.width() / 2f;
-        if (idx == 8 || idx == 9) { /* LT/RT angled weapon plates */
+        if (idx == 9) { /* LT/RT angled weapon plates */
             Path path = new Path(); float cut = b.height() * 0.45f;
             if (idx == 8) { path.moveTo(b.left + cut, b.top); path.lineTo(b.right, b.top); path.lineTo(b.right, b.bottom); path.lineTo(b.left, b.bottom); }
             else { path.moveTo(b.left, b.top); path.lineTo(b.right - cut, b.top); path.lineTo(b.right, b.bottom); path.lineTo(b.left, b.bottom); }
@@ -209,7 +208,7 @@ public class PadView extends View {
             text.setTextSize(u * 0.24f); text.setColor(Color.argb(238, 232, 242, 248));
             text.setShadowLayer(u * 0.05f, 0, u * 0.02f, Color.BLACK);
             String[] lines = btn.sub.split("\n");
-            boolean above = (idx == 0 || idx == 6);
+            boolean above = false;
             for (int i = 0; i < lines.length; i++) {
                 float y = above ? b.top - u * 0.18f - (lines.length - 1 - i) * u * 0.30f
                                 : b.bottom + u * 0.36f + i * u * 0.30f;
