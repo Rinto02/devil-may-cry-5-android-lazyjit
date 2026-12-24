@@ -4,134 +4,120 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.util.SparseArray;
-import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
 
 /**
- * Resident Evil 2 touch gamepad overlay driving XInput pad 0 + right-side drag look (Dmc5Activity.native*).
- * Includes D-Pad quick-weapon shortcuts (Up/Down/Left/Right), Aim (LT), Fire (RT), Reload (X),
- * Inventory (Y), Interact (A), Cancel/Quick-Turn (B), Run (LB), Sub-Weapon (RB), Map (Back), Pause (Start).
+ * Simple playable universal touch layout for Devil May Cry 5.
+ * Left: LS joystick with D-pad directly above it. Right: A/B/X/Y diamond.
+ * LB/LT top-left, RB/RT below the top-right HUD, START/SELECT top-centre.
+ * Empty-area drag drives the right stick (camera); a short empty-area tap is
+ * a mouse click. A and START also send Enter so Tips/menu screens advance
+ * even if the game is listening to keyboard instead of XInput there.
  */
 public class PadView extends View {
     static final int DPAD_UP = 0x1, DPAD_DOWN = 0x2, DPAD_LEFT = 0x4, DPAD_RIGHT = 0x8;
     static final int START = 0x10, BACK = 0x20, LS = 0x40, RS = 0x80, LB = 0x100, RB = 0x200;
     static final int A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000;
     static final int LT = 1 << 16, RT = 1 << 17;
+    private static final int VK_RETURN = 0x0D;
 
     private static final class Btn {
-        final String label; final String sub; final int bits; final RectF r = new RectF(); final boolean round;
-        final int tint; String badge="";
+        final String label; final String sub; final int bits; final RectF r = new RectF();
+        final boolean round; final int tint;
         Btn(String label, String sub, int bits, boolean round, int tint) {
             this.label = label; this.sub = sub; this.bits = bits; this.round = round; this.tint = tint;
         }
     }
 
-    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), stroke = new Paint(Paint.ANTI_ALIAS_FLAG),
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG),
+            stroke = new Paint(Paint.ANTI_ALIAS_FLAG),
             text = new Paint(Paint.ANTI_ALIAS_FLAG);
-    /* DMC5 layout (user design): Y melee, X shoot, B special/style, A jump,
-       RB dodge/lock-on, LB Devil Trigger, RS special, Taunt = Back/View. */
-    private final Btn[] btns = {
-        new Btn("\u2694", "SWORD ATTACK", Y, true, 0xFFFF3B30),
-        new Btn("\u2316", "GUN FIRE", X, true, 0xFF7FD4E8),
-        new Btn("\u2726", "STYLE ACTION", B, true, 0xFFE86A6A),
-        new Btn("\u2B06", "JUMP / EVADE", A, true, 0xFF7FE8A8),
-        new Btn("RB", "DODGE / DASH", RB, true, 0xFFB8C4D4),
-        new Btn("\u2620", "DEVIL TRIGGER", LB, true, 0xFFB45CFF),
-        new Btn("\u2727", "SPECIAL", RS, true, 0xFFB8C4D4),
-        new Btn("\u263A", "SWAP", BACK, true, 0xFFB8C4D4),
-        new Btn("\u2316", "GUN FIRE", LT, true, 0xFF7FD4E8),
-        new Btn("\u2694", "", RT, false, 0xFF7FD4E8),
-        new Btn("\u25B2", "D-PAD", DPAD_UP, false, 0xFFB8C4D4),
-        new Btn("\u25BC", "", DPAD_DOWN, false, 0xFFB8C4D4),
-        new Btn("\u25C0", "", DPAD_LEFT, false, 0xFFB8C4D4),
-        new Btn("\u25B6", "", DPAD_RIGHT, false, 0xFFB8C4D4),
-        new Btn("LS", "", LS, true, 0xFF7FD4E8),
-        new Btn("START", "", START, false, 0xFFB8C4D4),
-    };
-    { btns[0].badge="Y"; btns[1].badge="X"; btns[2].badge="B"; btns[3].badge="A";
-      btns[4].badge="RB"; btns[5].badge="LB"; btns[6].badge="RS"; }
-    private float lookX, lookY;
-    static final float LOOK_GAIN = 1.0f;
-    private final SparseArray<Integer> owner = new SparseArray<>();
-    private float stickCx, stickCy, stickR, rStickCx, rStickCy, rStickR, lx, ly, rx, ry, rsX0, rsY0;
-    private long rsT0;
-    private boolean rsMoved;
-    private int held;
 
-    private static boolean hasHardwareGamepad() {
-        for (int id : InputDevice.getDeviceIds()) {
-            InputDevice d = InputDevice.getDevice(id);
-            if (d == null) continue;
-            int src = d.getSources();
-            if ((src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
-                    || (src & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
-                return true;
-            }
-        }
-        return false;
-    }
+    /* Index order is only for placement below. */
+    private final Btn[] btns = {
+        new Btn("Y", "SWORD", Y, true, 0xFFFFC94D),       // 0
+        new Btn("X", "GUN", X, true, 0xFF7FD4E8),         // 1
+        new Btn("B", "STYLE", B, true, 0xFFFF6A6A),       // 2
+        new Btn("A", "JUMP / OK", A, true, 0xFF7FE8A8),   // 3
+        new Btn("LB", "DT", LB, false, 0xFFB45CFF),       // 4
+        new Btn("LT", "LOCK", LT, false, 0xFF7FD4E8),     // 5
+        new Btn("RB", "DODGE", RB, false, 0xFFB8C4D4),    // 6
+        new Btn("RT", "WEAPON", RT, false, 0xFF7FD4E8),   // 7
+        new Btn("RS", "", RS, true, 0xFFB8C4D4),          // 8
+        new Btn("LS", "", LS, true, 0xFF7FD4E8),          // 9 (stick click)
+        new Btn("\u25B2", "", DPAD_UP, false, 0xFFB8C4D4),    // 10
+        new Btn("\u25BC", "", DPAD_DOWN, false, 0xFFB8C4D4),  // 11
+        new Btn("\u25C0", "", DPAD_LEFT, false, 0xFFB8C4D4),  // 12
+        new Btn("\u25B6", "", DPAD_RIGHT, false, 0xFFB8C4D4), // 13
+        new Btn("START", "", START, false, 0xFFB8C4D4),   // 14
+        new Btn("SELECT", "", BACK, false, 0xFFB8C4D4),   // 15
+    };
+
+    private final SparseArray<Integer> owner = new SparseArray<>();
+    private float stickCx, stickCy, stickR, lx, ly, rx, ry;
+    private float dragX0, dragY0, dragX, dragY;
+    private long dragT0;
+    private boolean dragMoved;
+    private int held;
 
     public PadView(Context c) {
         super(c);
-        /* Universal touch: always on unless explicitly off; hardware pad coexists. */
-        /* universal touch always on, no pad option/toggle */
+        /* Universal touch: always on, no pad option/toggle; hardware pad coexists. */
         stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeWidth(3f);
-        stroke.setColor(Color.argb(170, 255, 255, 255));
-        text.setColor(Color.argb(225, 255, 255, 255));
+        text.setColor(Color.argb(235, 255, 255, 255));
         text.setTextAlign(Paint.Align.CENTER);
+        text.setTypeface(Typeface.DEFAULT_BOLD);
     }
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
-        float u = Math.min(w, h) / 12f;
-        /* Left stick: big ring bottom-left, as in the design. */
-        stickR = h * 0.165f; stickCx = w * 0.135f; stickCy = h * 0.74f;
-        rStickR = stickR; rStickCx = -9999; rStickCy = -9999;
-        place(0, w * 0.850f, h * 0.725f, h * 0.082f);  // sword center red
-        place(1, w * 0.845f, h * 0.565f, h * 0.052f);  // gun fire
-        place(2, w * 0.770f, h * 0.875f, h * 0.052f);  // style
-        place(3, w * 0.925f, h * 0.555f, h * 0.052f);  // jump/evade
-        place(4, w * 0.755f, h * 0.735f, h * 0.052f);  // dodge/dash
-        place(5, w * 0.940f, h * 0.715f, h * 0.058f);  // DT purple
-        place(6, w * 0.850f, h * 0.915f, h * 0.048f);  // special
-        place(7, w * 0.925f, h * 0.885f, h * 0.042f);  // swap
-        place(8, w * 0.775f, h * 0.615f, h * 0.052f);  // gun LT
-        btns[9].r.set(w * 0.500f, h * 0.045f, w * 0.545f, h * 0.135f); // weapon top icon
-        float dcx = w * 0.255f, dcy = h * 0.155f, db = h * 0.020f, dd = h * 0.045f;
+        /* LS bottom-left; D-pad directly above the joystick. */
+        stickR = h * 0.145f; stickCx = w * 0.125f; stickCy = h * 0.775f;
+        float dcx = stickCx, dcy = h * 0.405f, db = h * 0.038f, dd = h * 0.082f;
         place(10, dcx, dcy - dd, db); place(11, dcx, dcy + dd, db);
         place(12, dcx - dd, dcy, db); place(13, dcx + dd, dcy, db);
-        place(14, w * 0.055f, h * 0.565f, h * 0.035f); // run/LS click
-        btns[15].r.set(w * 0.385f, h * 0.045f, w * 0.430f, h * 0.135f); // pause top-center
-        text.setTextSize(u * 0.42f);
+        place(9, w * 0.245f, h * 0.900f, h * 0.040f);          // LS click
+
+        /* A/B/X/Y diamond, bottom-right, clear of the HUD. */
+        float fx = w * 0.855f, fy = h * 0.665f, fr = h * 0.068f, fd = h * 0.150f;
+        place(0, fx, fy - fd, fr);                              // Y top
+        place(1, fx - fd * 0.92f, fy, fr);                      // X left
+        place(2, fx + fd * 0.92f, fy, fr);                      // B right
+        place(3, fx, fy + fd, fr * 1.08f);                      // A bottom (OK)
+        place(8, w * 0.685f, h * 0.885f, h * 0.042f);           // RS click
+
+        /* Shoulders: LT/LB top-left; RT/RB right edge below the HUD pill. */
+        btns[5].r.set(w * 0.020f, h * 0.045f, w * 0.125f, h * 0.135f); // LT
+        btns[4].r.set(w * 0.140f, h * 0.045f, w * 0.245f, h * 0.135f); // LB
+        btns[7].r.set(w * 0.875f, h * 0.165f, w * 0.980f, h * 0.255f); // RT
+        btns[6].r.set(w * 0.875f, h * 0.275f, w * 0.980f, h * 0.365f); // RB
+
+        /* START / SELECT top-centre, always reachable for menus/Tips. */
+        btns[14].r.set(w * 0.420f, h * 0.045f, w * 0.495f, h * 0.130f);
+        btns[15].r.set(w * 0.505f, h * 0.045f, w * 0.580f, h * 0.130f);
     }
 
-    private void place(int i, float cx, float cy, float r) { btns[i].r.set(cx - r, cy - r, cx + r, cy + r); }
+    private void place(int i, float cx, float cy, float r) {
+        btns[i].r.set(cx - r, cy - r, cx + r, cy + r);
+    }
 
     @Override protected void onDraw(Canvas cv) {
         float u = Math.min(getWidth(), getHeight()) / 12f;
-        text.setTypeface(Typeface.DEFAULT_BOLD);
-        /* LS ring: dark glass disc, cyan double ring, tick marks, glass knob. */
+        /* LS ring + knob. */
         float cx = stickCx, cy = stickCy, r = stickR;
         fill.setShader(new RadialGradient(cx, cy - r * 0.3f, r * 1.15f,
-            new int[]{Color.argb(105, 38, 62, 78), Color.argb(88, 10, 20, 30), Color.argb(120, 4, 10, 16)},
+            new int[]{Color.argb(95, 38, 62, 78), Color.argb(80, 10, 20, 30), Color.argb(110, 4, 10, 16)},
             new float[]{0f, 0.65f, 1f}, Shader.TileMode.CLAMP));
         cv.drawCircle(cx, cy, r, fill); fill.setShader(null);
         stroke.setStrokeWidth(Math.max(2f, u * 0.045f));
         stroke.setColor(Color.argb(215, 127, 212, 232)); cv.drawCircle(cx, cy, r, stroke);
-        stroke.setColor(Color.argb(120, 127, 212, 232)); cv.drawCircle(cx, cy, r * 0.84f, stroke);
-        for (int i = 0; i < 12; i++) {
-            double an = i * Math.PI / 6;
-            cv.drawLine(cx + (float) Math.cos(an) * r * 0.88f, cy + (float) Math.sin(an) * r * 0.88f,
-                        cx + (float) Math.cos(an) * r * 0.98f, cy + (float) Math.sin(an) * r * 0.98f, stroke);
-        }
-        float kx = cx + lx * r * 0.55f, ky = cy - ly * r * 0.55f, kr = r * 0.40f;
+        stroke.setColor(Color.argb(110, 127, 212, 232)); cv.drawCircle(cx, cy, r * 0.84f, stroke);
+        float kx = cx + lx * r * 0.55f, ky = cy - ly * r * 0.55f, kr = r * 0.42f;
         fill.setShader(new RadialGradient(kx, ky - kr * 0.4f, kr * 1.2f,
             new int[]{Color.argb(215, 92, 112, 128), Color.argb(205, 34, 48, 62), Color.argb(225, 12, 20, 30)},
             new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
@@ -139,171 +125,156 @@ public class PadView extends View {
         stroke.setColor(Color.argb(230, 190, 225, 240)); cv.drawCircle(kx, ky, kr, stroke);
         text.setTextSize(u * 0.34f); text.setColor(Color.argb(240, 235, 245, 250));
         cv.drawText("LS", kx, ky + text.getTextSize() / 3, text);
-        for (int i = 0; i < btns.length; i++) drawBtn(cv, btns[i], i, u);
+        for (Btn b : btns) drawBtn(cv, b, u);
     }
 
-    private void drawBtn(Canvas cv, Btn btn, int idx, float u) {
+    private void drawBtn(Canvas cv, Btn btn, float u) {
         boolean down = (held & btn.bits) != 0;
         RectF b = btn.r; float cx = b.centerX(), cy = b.centerY(), r = b.width() / 2f;
-        if (idx == 9) { /* LT/RT angled weapon plates */
-            Path path = new Path(); float cut = b.height() * 0.45f;
-            if (idx == 8) { path.moveTo(b.left + cut, b.top); path.lineTo(b.right, b.top); path.lineTo(b.right, b.bottom); path.lineTo(b.left, b.bottom); }
-            else { path.moveTo(b.left, b.top); path.lineTo(b.right - cut, b.top); path.lineTo(b.right, b.bottom); path.lineTo(b.left, b.bottom); }
-            path.close();
-            fill.setColor(down ? Color.argb(200, 70, 130, 155) : Color.argb(150, 16, 34, 48));
-            cv.drawPath(path, fill);
-            stroke.setStrokeWidth(Math.max(2f, u * 0.04f));
-            stroke.setColor(Color.argb(225, 140, 215, 235)); cv.drawPath(path, stroke);
-            text.setTextSize(u * 0.30f); text.setColor(Color.argb(245, 235, 248, 252));
-            cv.drawText(btn.label, cx, cy + text.getTextSize() / 3, text);
-            return;
-        }
-        if (idx >= 10 && idx <= 13) { /* D-pad glass squares */
-            fill.setShader(new RadialGradient(cx, cy - r * 0.4f, r * 1.3f,
-                new int[]{Color.argb(170, 52, 76, 94), Color.argb(150, 14, 26, 38)},
+        if (!btn.round) { /* plates: shoulders, D-pad, START/SELECT */
+            fill.setShader(new RadialGradient(cx, cy - b.height() * 0.4f, b.width() * 0.75f,
+                down ? new int[]{Color.argb(215, 110, 150, 175), Color.argb(205, 40, 72, 95)}
+                     : new int[]{Color.argb(150, 42, 66, 84), Color.argb(140, 12, 24, 36)},
                 null, Shader.TileMode.CLAMP));
-            cv.drawRoundRect(b, r * 0.28f, r * 0.28f, fill); fill.setShader(null);
+            cv.drawRoundRect(b, u * 0.16f, u * 0.16f, fill); fill.setShader(null);
             stroke.setStrokeWidth(Math.max(2f, u * 0.04f));
-            stroke.setColor(down ? Color.WHITE : Color.argb(220, 160, 205, 225));
-            cv.drawRoundRect(b, r * 0.28f, r * 0.28f, stroke);
-            text.setTextSize(r * 0.85f); text.setColor(Color.argb(245, 240, 248, 252));
-            cv.drawText(btn.label, cx, cy + text.getTextSize() / 3, text);
-            if (idx == 10) { text.setTextSize(u * 0.24f);
-                cv.drawText("D-PAD", cx, b.bottom + u * 0.85f + r * 2.1f, text); }
+            stroke.setColor(down ? Color.WHITE : btn.tint);
+            cv.drawRoundRect(b, u * 0.16f, u * 0.16f, stroke);
+            text.setTextSize(Math.min(b.height() * 0.42f, u * 0.34f));
+            text.setColor(Color.argb(248, 240, 248, 252));
+            float ty = btn.sub.isEmpty() ? cy + text.getTextSize() / 3 : cy - u * 0.02f;
+            cv.drawText(btn.label, cx, ty, text);
+            if (!btn.sub.isEmpty()) {
+                text.setTextSize(u * 0.20f); text.setColor(Color.argb(220, 220, 235, 245));
+                cv.drawText(btn.sub, cx, cy + u * 0.30f, text);
+            }
             return;
         }
-        if (idx == 15) { /* START small plate top-right */
-            fill.setColor(down ? Color.argb(200, 70, 130, 155) : Color.argb(140, 16, 34, 48));
-            cv.drawRoundRect(b, u * 0.18f, u * 0.18f, fill);
-            stroke.setColor(Color.argb(220, 160, 205, 225)); cv.drawRoundRect(b, u * 0.18f, u * 0.18f, stroke);
-            text.setTextSize(u * 0.30f); text.setColor(Color.argb(245, 240, 248, 252));
-            cv.drawText(btn.label, cx, cy + text.getTextSize() / 3, text);
-            return;
-        }
-        /* Circular glass button: radial glass, tinted rim, inner ring, glow when pressed. */
-        int tint = btn.tint;
+        /* Round glass face buttons. */
         fill.setShader(new RadialGradient(cx, cy - r * 0.45f, r * 1.25f,
             down ? new int[]{Color.argb(225, 120, 160, 185), Color.argb(215, 45, 80, 105), Color.argb(230, 16, 32, 48)}
-                 : new int[]{Color.argb(165, 58, 84, 104), Color.argb(145, 18, 34, 50), Color.argb(175, 6, 14, 24)},
+                 : new int[]{Color.argb(155, 58, 84, 104), Color.argb(138, 18, 34, 50), Color.argb(168, 6, 14, 24)},
             new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
         cv.drawCircle(cx, cy, r, fill); fill.setShader(null);
         stroke.setStrokeWidth(Math.max(2.5f, u * 0.055f));
-        stroke.setColor(down ? Color.WHITE : tint);
-        if (down) stroke.setShadowLayer(u * 0.18f, 0, 0, tint);
+        stroke.setColor(down ? Color.WHITE : btn.tint);
+        if (down) stroke.setShadowLayer(u * 0.18f, 0, 0, btn.tint);
         cv.drawCircle(cx, cy, r - stroke.getStrokeWidth() / 2, stroke);
         stroke.clearShadowLayer();
-        stroke.setStrokeWidth(Math.max(1.5f, u * 0.03f));
-        stroke.setColor(Color.argb(130, 210, 235, 248)); cv.drawCircle(cx, cy, r * 0.82f, stroke);
-        /* gloss highlight */
-        fill.setColor(Color.argb(52, 255, 255, 255));
+        fill.setColor(Color.argb(46, 255, 255, 255));
         cv.drawOval(new RectF(cx - r * 0.62f, cy - r * 0.82f, cx + r * 0.62f, cy - r * 0.18f), fill);
-        /* weapon icon glyph */
-        text.setTextSize(r * (idx == 4 || idx == 14 ? 0.52f : 0.78f));
-        text.setColor(Color.argb(250, 242, 248, 252));
+        text.setTextSize(r * (btn.label.length() > 1 ? 0.55f : 0.85f));
+        text.setColor(Color.argb(252, 242, 248, 252));
         text.setShadowLayer(u * 0.06f, 0, u * 0.03f, Color.BLACK);
         cv.drawText(btn.label, cx, cy + text.getTextSize() / 3, text);
         text.clearShadowLayer();
-        /* label above for Y/RS, below for the rest, as in the design */
         if (!btn.sub.isEmpty()) {
-            text.setTextSize(u * 0.24f); text.setColor(Color.argb(238, 232, 242, 248));
+            text.setTextSize(u * 0.22f); text.setColor(Color.argb(235, 232, 242, 248));
             text.setShadowLayer(u * 0.05f, 0, u * 0.02f, Color.BLACK);
-            String[] lines = btn.sub.split("\n");
-            boolean above = false;
-            for (int i = 0; i < lines.length; i++) {
-                float y = above ? b.top - u * 0.18f - (lines.length - 1 - i) * u * 0.30f
-                                : b.bottom + u * 0.36f + i * u * 0.30f;
-                float lx2 = Math.max(text.measureText(lines[i]) / 2 + 4, Math.min(getWidth() - text.measureText(lines[i]) / 2 - 4, cx)); cv.drawText(lines[i], lx2, y, text);
-            }
+            float sx = Math.max(text.measureText(btn.sub) / 2 + 4,
+                    Math.min(getWidth() - text.measureText(btn.sub) / 2 - 4, cx));
+            cv.drawText(btn.sub, sx, b.bottom + u * 0.34f, text);
             text.clearShadowLayer();
-        }
-        /* letter badge at bottom edge */
-        if (!btn.badge.isEmpty()) {
-            float br = u * 0.21f, bx = cx, by = b.bottom - br * 0.35f;
-            fill.setColor(Color.argb(235, 10, 18, 28)); cv.drawCircle(bx, by, br, fill);
-            stroke.setStrokeWidth(Math.max(1.5f, u * 0.03f)); stroke.setColor(tint);
-            cv.drawCircle(bx, by, br, stroke);
-            text.setTextSize(br * (btn.badge.length() > 1 ? 0.72f : 0.95f));
-            text.setColor(Color.argb(250, 240, 248, 252));
-            cv.drawText(btn.badge, bx, by + text.getTextSize() / 3, text);
         }
     }
 
     private int hit(float x, float y) {
-        float dx = x - stickCx, dy = y - stickCy;
-        if (dx * dx + dy * dy < stickR * stickR * 2.1f) return -1;
-        float rdx = x - rStickCx, rdy = y - rStickCy;
-        if (rdx * rdx + rdy * rdy < rStickR * rStickR * 1.9f) return -4;
+        /* Buttons first so D-pad/shoulders never lose to the stick area. */
         for (int i = 0; i < btns.length; i++) {
             RectF r = new RectF(btns[i].r);
-            r.inset(-r.width() * 0.14f, -r.height() * 0.14f);
+            r.inset(-r.width() * 0.16f, -r.height() * 0.16f);
             if (r.contains(x, y)) return i;
         }
-        return -2;
+        float dx = x - stickCx, dy = y - stickCy;
+        if (dx * dx + dy * dy < stickR * stickR * 1.45f) return -1;
+        return -2; /* empty area: right-stick drag / tap click */
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         int a = e.getActionMasked(), idx = e.getActionIndex(), id = e.getPointerId(idx);
         switch (a) {
-        case MotionEvent.ACTION_DOWN: case MotionEvent.ACTION_POINTER_DOWN: {
+        case MotionEvent.ACTION_DOWN:
+        case MotionEvent.ACTION_POINTER_DOWN: {
             int h = hit(e.getX(idx), e.getY(idx));
             owner.put(id, h);
-            if (h == -2) { rsX0 = lookX = e.getX(idx); rsY0 = lookY = e.getY(idx); rsT0 = e.getEventTime(); rsMoved = false; }
-            if (h >= 0) { held |= btns[h].bits; send(); }
-            move(e);
+            if (h == -2) {
+                dragX0 = dragX = e.getX(idx); dragY0 = dragY = e.getY(idx);
+                dragT0 = e.getEventTime(); dragMoved = false;
+            }
+            if (h >= 0 && (btns[h].bits == A || btns[h].bits == START)) {
+                try { Dmc5Activity.nativeKey(VK_RETURN, true); } catch (Throwable ignored) { }
+            }
+            recompute(); move(e); send();
             return true;
         }
         case MotionEvent.ACTION_MOVE:
             move(e);
             return true;
-        case MotionEvent.ACTION_UP: case MotionEvent.ACTION_POINTER_UP: case MotionEvent.ACTION_CANCEL: {
+        case MotionEvent.ACTION_POINTER_UP:
+        case MotionEvent.ACTION_UP:
+        case MotionEvent.ACTION_CANCEL: {
             Integer h = owner.get(id);
-            owner.remove(id);
-            if (a == MotionEvent.ACTION_CANCEL || a == MotionEvent.ACTION_UP) owner.clear();
-            if (h != null) {
-                if (h == -1) { lx = 0; ly = 0; }
-                if (h == -4) { rx = 0; ry = 0; }
-                if (h == -2) {
-                    if (!rsMoved && e.getEventTime() - rsT0 < 300)
-                        Dmc5Activity.nativeTap(e.getX(idx) / getWidth(), e.getY(idx) / getHeight());
-                }
-                if (h >= 0) held &= ~btns[h].bits;
+            if (a == MotionEvent.ACTION_CANCEL) owner.clear(); else owner.remove(id);
+            if (h != null && h == -2 && a != MotionEvent.ACTION_CANCEL
+                    && !dragMoved && e.getEventTime() - dragT0 < 300) {
+                Dmc5Activity.nativeTap(e.getX(idx) / getWidth(), e.getY(idx) / getHeight());
             }
-            if (owner.size() == 0) { held = 0; lx = ly = rx = ry = 0; }
-            send();
+            if (h != null && h >= 0 && (btns[h].bits == A || btns[h].bits == START)) {
+                try { Dmc5Activity.nativeKey(VK_RETURN, false); } catch (Throwable ignored) { }
+            }
+            if (owner.size() == 0) { lx = ly = rx = ry = 0; }
+            recompute(); send();
             return true;
         }
         }
         return true;
     }
 
+    private void recompute() {
+        held = 0;
+        boolean stick = false, drag = false;
+        for (int i = 0; i < owner.size(); i++) {
+            int h = owner.valueAt(i);
+            if (h >= 0) held |= btns[h].bits;
+            if (h == -1) stick = true;
+            if (h == -2) drag = true;
+        }
+        if (!stick) { lx = 0; ly = 0; }
+        if (!drag) { rx = 0; ry = 0; }
+    }
+
     private void move(MotionEvent e) {
-        boolean padChanged = false;
+        boolean changed = false;
         for (int i = 0; i < e.getPointerCount(); i++) {
             Integer h = owner.get(e.getPointerId(i));
             if (h == null) continue;
             float x = e.getX(i), y = e.getY(i);
             if (h == -1) {
-                float dx = (x - stickCx) / stickR, dy = (y - stickCy) / stickR, m = (float) Math.hypot(dx, dy);
+                float dx = (x - stickCx) / stickR, dy = (y - stickCy) / stickR;
+                float m = (float) Math.hypot(dx, dy);
                 if (m > 1) { dx /= m; dy /= m; }
-                if (dx != lx || -dy != ly) { lx = dx; ly = -dy; padChanged = true; }
-            } else if (h == -4) {
-                float dx = (x - rStickCx) / rStickR, dy = (y - rStickCy) / rStickR, m = (float) Math.hypot(dx, dy);
-                if (m > 1) { dx /= m; dy /= m; }
-                if (dx != rx || -dy != ry) { rx = dx; ry = -dy; padChanged = true; }
+                if (dx != lx || -dy != ly) { lx = dx; ly = -dy; changed = true; }
             } else if (h == -2) {
-                if (Math.hypot(x - rsX0, y - rsY0) > Math.max(stickR * 0.15f, 12f)) rsMoved = true;
-                if (rsMoved) Dmc5Activity.nativeLook((x - lookX) * LOOK_GAIN / getWidth(), (y - lookY) * LOOK_GAIN / getHeight());
-                lookX = x; lookY = y;
+                float dx = x - dragX0, dy = y - dragY0;
+                if (Math.hypot(dx, dy) > Math.max(stickR * 0.15f, 12f)) dragMoved = true;
+                if (dragMoved) {
+                    /* Drag distance = right-stick deflection (camera). */
+                    float scale = Math.max(stickR * 1.6f, 1f);
+                    float nx = Math.max(-1f, Math.min(1f, dx / scale));
+                    float ny = Math.max(-1f, Math.min(1f, -dy / scale));
+                    if (nx != rx || ny != ry) { rx = nx; ry = ny; changed = true; }
+                }
+                dragX = x; dragY = y;
             }
         }
-        if (padChanged) send();
+        if (changed) send();
     }
 
-    private void release() { owner.clear(); held = 0; lx = ly = rx = ry = 0; send(); }
-
     private void send() {
-        Dmc5Activity.nativeSetPad(held & 0xFFFF, (held & LT) != 0 ? 255 : 0, (held & RT) != 0 ? 255 : 0,
-                (int) (lx * 32767), (int) (ly * 32767), (int) (rx * 32767), (int) (ry * 32767));
+        Dmc5Activity.nativeSetPad(held & 0xFFFF, (held & LT) != 0 ? 255 : 0,
+                (held & RT) != 0 ? 255 : 0,
+                (int) (lx * 32767), (int) (ly * 32767),
+                (int) (rx * 32767), (int) (ry * 32767));
         invalidate();
     }
 }

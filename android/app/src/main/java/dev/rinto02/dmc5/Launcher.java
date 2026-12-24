@@ -49,6 +49,7 @@ public class Launcher extends Activity {
     private ProgressBar bar;
     private Button play, importBtn, packBtn, cancelBtn;
     private Button drvBtn, importDrvBtn, removeDrvBtn, exportLogBtn;
+    private LinearLayout removeDrvRow;
     private android.os.ParcelFileDescriptor packFd;
     private GameImporter importer;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -152,9 +153,9 @@ public class Launcher extends Activity {
 
     private void updateSettingButtons() {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        drvBtn.setText(getString(R.string.setting_driver, driverLabel(p)));
+        drvBtn.setText("< " + driverLabel(p) + " >");
         VulkanDriverManager.CustomDriver selCustom = VulkanDriverManager.findSelected(this, p);
-        removeDrvBtn.setVisibility(selCustom != null ? View.VISIBLE : View.GONE);
+        if (removeDrvRow != null) removeDrvRow.setVisibility(selCustom != null ? View.VISIBLE : View.GONE);
     }
 
     private void cycleDriver() {
@@ -355,10 +356,6 @@ public class Launcher extends Activity {
         btn.setAllCaps(true);
         btn.setBackground(plate(false));
         btn.setOnClickListener(v -> action.run());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-        lp.topMargin = dp(7);
-        btn.setLayoutParams(lp);
         return btn;
     }
 
@@ -376,24 +373,72 @@ public class Launcher extends Activity {
     private LinearLayout panel(String titleText) {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(18), dp(14), dp(18), dp(14));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(150, 6, 14, 24));
-        bg.setCornerRadius(dp(14));
-        bg.setStroke(dp(2), Color.rgb(70, 200, 225));
-        panel.setBackground(bg);
-        panel.setVisibility(View.GONE);
+        panel.setPadding(dp(16), dp(12), dp(16), dp(10));
         TextView t = new TextView(this);
         t.setText(titleText);
-        t.setTextColor(Color.rgb(140, 225, 240));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        t.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
+        t.setLetterSpacing(0.04f);
         panel.addView(t);
+        TextView sub = new TextView(this);
+        sub.setText("ANDROID PORT");
+        sub.setTextColor(Color.rgb(110, 225, 245));
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        sub.setTypeface(Typeface.DEFAULT_BOLD);
+        sub.setLetterSpacing(0.22f);
+        panel.addView(sub);
         return panel;
     }
 
+    /* Shadow-style row: label left, value/action chip right. */
+    private LinearLayout row(String label, Button chip) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(14), dp(2), dp(8), dp(2));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.argb(150, 10, 24, 38));
+        bg.setCornerRadius(dp(8));
+        bg.setStroke(dp(1), Color.argb(190, 90, 205, 230));
+        r.setBackground(bg);
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextColor(Color.rgb(225, 244, 250));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        chip.setLayoutParams(new LinearLayout.LayoutParams(dp(150), dp(36)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        lp.topMargin = dp(6);
+        r.setLayoutParams(lp);
+        r.addView(chip);
+        return r;
+    }
+
+    private LinearLayout footer(Runnable back) {
+        LinearLayout f = new LinearLayout(this);
+        f.setOrientation(LinearLayout.HORIZONTAL);
+        f.setGravity(Gravity.CENTER_VERTICAL);
+        f.setPadding(dp(4), dp(8), dp(4), 0);
+        if (back != null) {
+            Button b = panelButton("\u2190 Back", back);
+            b.setLayoutParams(new LinearLayout.LayoutParams(dp(110), dp(38)));
+            f.addView(b);
+        }
+        TextView t = new TextView(this);
+        t.setText("   A  Confirm      B  Back");
+        t.setTextColor(Color.rgb(200, 228, 238));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        f.addView(t);
+        return f;
+    }
+
     private void showPanel(LinearLayout target, LinearLayout... all) {
-        for (LinearLayout p : all) p.setVisibility(p == target && p.getVisibility() != View.VISIBLE ? View.VISIBLE : View.GONE);
+        for (LinearLayout p : all) p.setVisibility(p == target ? View.VISIBLE : View.GONE);
     }
 
     @Override protected void onCreate(Bundle b) {
@@ -416,16 +461,37 @@ public class Launcher extends Activity {
         root.addView(bgImg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // OPTIONS panel: driver selection only + folder/pack import.
+        /* Shadow-style left framed panel; DMC5 artwork/character stays visible right. */
+        FrameLayout leftFrame = new FrameLayout(this);
+        GradientDrawable frameBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.argb(225, 8, 16, 28), Color.argb(205, 18, 10, 22), Color.argb(225, 5, 12, 20)});
+        frameBg.setCornerRadius(dp(18));
+        frameBg.setStroke(dp(2), Color.rgb(80, 205, 230));
+        leftFrame.setBackground(frameBg);
+        leftFrame.setElevation(dp(8));
+        root.addView(leftFrame);
+
+        LinearLayout mainPanel = panel("Devil May Cry 5");
         LinearLayout optionsPanel = panel(getString(R.string.menu_options));
+        LinearLayout logsPanel = panel(getString(R.string.menu_logs));
+        LinearLayout aboutPanel = panel(getString(R.string.menu_about));
+        LinearLayout[] allPanels = { mainPanel, optionsPanel, logsPanel, aboutPanel };
+        for (LinearLayout pn : allPanels) {
+            pn.setVisibility(pn == mainPanel ? View.VISIBLE : View.GONE);
+            leftFrame.addView(pn, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        Runnable toMain = () -> showPanel(mainPanel, allPanels);
+
+        /* OPTIONS rows inside the left panel: driver/folder/save with value chips. */
+        LinearLayout optRows = new LinearLayout(this);
+        optRows.setOrientation(LinearLayout.VERTICAL);
         drvBtn = panelButton("", () -> cycleDriver());
-        optionsPanel.addView(drvBtn);
-        LinearLayout drvRow = new LinearLayout(this);
-        drvRow.setOrientation(LinearLayout.HORIZONTAL);
-        importDrvBtn = panelButton(getString(R.string.btn_import_driver), () -> pickDriver());
-        removeDrvBtn = panelButton(getString(R.string.btn_remove_driver), () -> {});
-        removeDrvBtn.setText(R.string.btn_remove_driver);
-        removeDrvBtn.setOnClickListener(v -> {
+        optRows.addView(row("Driver", drvBtn));
+        importDrvBtn = panelButton("Import", () -> pickDriver());
+        optRows.addView(row(getString(R.string.btn_import_driver), importDrvBtn));
+        removeDrvBtn = panelButton("Remove", () -> {
             SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
             VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
             if (cd != null) {
@@ -435,51 +501,39 @@ public class Launcher extends Activity {
                 status.setText(R.string.drv_removed);
             }
         });
-        drvRow.addView(importDrvBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        drvRow.addView(removeDrvBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        optionsPanel.addView(drvRow);
-        importBtn = panelButton(getString(R.string.btn_import_folder), () -> pickFolder());
-        importBtn.setText(R.string.btn_import_folder);
-        importBtn.setOnClickListener(v -> pickFolder());
-        optionsPanel.addView(importBtn);
-        packBtn = panelButton(getString(R.string.btn_import_pack), () -> pickPack());
-        packBtn.setText(R.string.btn_import_pack);
-        packBtn.setOnClickListener(v -> pickPack());
-        optionsPanel.addView(packBtn);
+        removeDrvRow = row(getString(R.string.btn_remove_driver), removeDrvBtn);
+        optRows.addView(removeDrvRow);
+        importBtn = panelButton("Choose", () -> pickFolder());
+        optRows.addView(row(getString(R.string.btn_import_folder), importBtn));
+        packBtn = panelButton("Choose", () -> pickPack());
+        optRows.addView(row(getString(R.string.btn_import_pack), packBtn));
         cancelBtn = panelButton(getString(R.string.btn_cancel), () -> { if (importer != null) importer.cancel(); });
-        cancelBtn.setText(R.string.btn_cancel);
         cancelBtn.setVisibility(View.GONE);
-        cancelBtn.setOnClickListener(v -> { if (importer != null) importer.cancel(); });
-        optionsPanel.addView(cancelBtn);
-        Button exportSaveBtn = panelButton("EXPORT SAVE", () -> exportSave());
-        exportSaveBtn.setText("EXPORT SAVE");
-        exportSaveBtn.setOnClickListener(v -> exportSave());
-        optionsPanel.addView(exportSaveBtn);
-        Button importSaveBtn = panelButton("IMPORT SAVE", () -> pickSaveImport());
-        importSaveBtn.setText("IMPORT SAVE");
-        importSaveBtn.setOnClickListener(v -> pickSaveImport());
-        optionsPanel.addView(importSaveBtn);
-        Button deleteSaveBtn = panelButton("DELETE SAVE", () -> {});
-        deleteSaveBtn.setText("DELETE SAVE");
+        optRows.addView(row("Import", cancelBtn));
+        Button exportSaveBtn = panelButton("Export", () -> exportSave());
+        optRows.addView(row("Export Save", exportSaveBtn));
+        Button importSaveBtn = panelButton("Import", () -> pickSaveImport());
+        optRows.addView(row("Import Save", importSaveBtn));
+        Button deleteSaveBtn = panelButton("Delete", () -> {});
         deleteSaveBtn.setOnClickListener(v -> {
-            if ("DELETE SAVE".equals(deleteSaveBtn.getText().toString())) {
-                deleteSaveBtn.setText("TAP AGAIN TO DELETE SAVE");
+            if ("Delete".equals(deleteSaveBtn.getText().toString())) {
+                deleteSaveBtn.setText("Tap again!");
             } else {
                 deleteRecursive(saveDir(this));
                 saveDir(this).mkdirs();
-                deleteSaveBtn.setText("DELETE SAVE");
+                deleteSaveBtn.setText("Delete");
                 status.setVisibility(View.VISIBLE);
                 status.setText("Save deleted");
             }
         });
-        optionsPanel.addView(deleteSaveBtn);
-        Button backBtn = panelButton("BACK", () -> optionsPanel.setVisibility(View.GONE));
-        backBtn.setText("BACK");
-        backBtn.setOnClickListener(v -> optionsPanel.setVisibility(View.GONE));
-        optionsPanel.addView(backBtn);
+        optRows.addView(row("Delete Save", deleteSaveBtn));
+        ScrollView optScroll = new ScrollView(this);
+        optScroll.addView(optRows);
+        optionsPanel.addView(optScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        optionsPanel.addView(footer(toMain));
 
-        // LOGS panel: view tail + export.
-        LinearLayout logsPanel = panel(getString(R.string.menu_logs));
+        /* LOGS inside left panel. */
         TextView logView = new TextView(this);
         logView.setTextColor(Color.rgb(220, 235, 240));
         logView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
@@ -487,39 +541,43 @@ public class Launcher extends Activity {
         ScrollView logScroll = new ScrollView(this);
         logScroll.addView(logView);
         logsPanel.addView(logScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(150)));
-        exportLogBtn = panelButton(getString(R.string.btn_export_log), () -> exportRuntimeLog());
-        exportLogBtn.setText(R.string.btn_export_log);
-        exportLogBtn.setOnClickListener(v -> exportRuntimeLog());
-        logsPanel.addView(exportLogBtn);
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        exportLogBtn = panelButton("Export", () -> exportRuntimeLog());
+        logsPanel.addView(row(getString(R.string.btn_export_log), exportLogBtn));
+        logsPanel.addView(footer(toMain));
 
-        // ABOUT panel.
-        LinearLayout aboutPanel = panel(getString(R.string.menu_about));
+        /* ABOUT inside left panel. */
         TextView about = new TextView(this);
         about.setText(getString(R.string.about_text, BuildConfig.VERSION_NAME));
         about.setTextColor(Color.rgb(236, 232, 228));
-        about.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        aboutPanel.addView(about);
+        about.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        about.setPadding(0, dp(14), 0, 0);
+        aboutPanel.addView(about, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        aboutPanel.addView(footer(toMain));
 
-        // Clickable menu buttons exactly over the artwork buttons.
+        /* Main menu rows. */
         play = menuButton("\u25B6", getString(R.string.menu_start), true, () -> {
             if (GameImporter.installed(gameDir(this))) startGame();
-            else showPanel(optionsPanel, optionsPanel, logsPanel, aboutPanel);
+            else showPanel(optionsPanel, allPanels);
         });
         Button optionsBtn = menuButton("\u2699", getString(R.string.menu_options), false,
-                () -> showPanel(optionsPanel, optionsPanel, logsPanel, aboutPanel));
+                () -> showPanel(optionsPanel, allPanels));
         Button logsBtn = menuButton("\u2630", getString(R.string.menu_logs), false, () -> {
             StringBuilder sb = new StringBuilder();
             appendTailFiltered(sb, new File(userDir(this), "runtime.log"), 64L * 1024L, "log");
             logView.setText(sb.toString());
-            showPanel(logsPanel, optionsPanel, logsPanel, aboutPanel);
+            showPanel(logsPanel, allPanels);
         });
         Button aboutBtn = menuButton("\u24D8", getString(R.string.menu_about), false,
-                () -> showPanel(aboutPanel, optionsPanel, logsPanel, aboutPanel));
-        root.addView(play);
-        root.addView(optionsBtn);
-        root.addView(logsBtn);
-        root.addView(aboutBtn);
+                () -> showPanel(aboutPanel, allPanels));
+        for (Button b : new Button[] { play, optionsBtn, logsBtn, aboutBtn }) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+            lp.topMargin = dp(8);
+            mainPanel.addView(b, lp);
+        }
+        mainPanel.addView(footer(null));
 
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
@@ -539,33 +597,20 @@ public class Launcher extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(8), Gravity.BOTTOM);
         root.addView(bar, barLp);
 
-        for (LinearLayout p : new LinearLayout[] { optionsPanel, logsPanel, aboutPanel }) {
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(360),
-                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.RIGHT);
-            lp.rightMargin = dp(28);
-            root.addView(p, lp);
-        }
-
-        // Position menu hit-areas as fractions of the artwork (854x426).
         root.addOnLayoutChangeListener((v, l, t, r, bot, ol, ot, orr, obot) -> {
             int w = r - l, h = bot - t;
             if (w <= 0 || h <= 0) return;
-            Button[] btns = { play, optionsBtn, logsBtn, aboutBtn };
-            float[] tops = { 0.395f, 0.508f, 0.621f, 0.734f };
-            for (int i = 0; i < btns.length; i++) {
-                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                        (int) (w * 0.270f), (int) (h * 0.088f));
-                lp.leftMargin = (int) (w * 0.042f);
-                lp.topMargin = (int) (h * tops[i]);
-                btns[i].setLayoutParams(lp);
-            }
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    (int) (w * 0.435f), (int) (h * 0.94f), Gravity.CENTER_VERTICAL | Gravity.LEFT);
+            lp.leftMargin = (int) (w * 0.018f);
+            leftFrame.setLayoutParams(lp);
         });
 
         setContentView(root);
         updateSettingButtons();
         refresh();
         if (!GameImporter.installed(gameDir(this))) {
-            optionsPanel.setVisibility(View.VISIBLE);
+            showPanel(optionsPanel, mainPanel, optionsPanel, logsPanel, aboutPanel);
         }
         if (getIntent().getBooleanExtra("autostart", false) && GameImporter.installed(gameDir(this))) {
             startGame();
