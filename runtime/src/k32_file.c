@@ -116,6 +116,30 @@ void w64_host_path(const char *win, char *out, size_t cap)
     }
     *w = 0;
     ci_resolve(tmp);
+    /* Mod override: <userdir>/mods/<relative game path> wins over game folder.
+     * Loose-file override only; pak-internal mod files are not injected. */
+    if (w64_userdir[0] && w64_gamedir[0]) {
+        static int mod_logged;
+        if (!mod_logged) {
+            mod_logged = 1;
+            char md[1200]; snprintf(md, sizeof md, "%s/mods", w64_userdir);
+            mkdir(md, 0777);
+            w64_log("[mod] mods folder: %s (loose-file override, mods > game folder)", md);
+        }
+        size_t gl = strlen(w64_gamedir);
+        if (!strncmp(tmp, w64_gamedir, gl) && tmp[gl] == '/') {
+            char mp[1400];
+            snprintf(mp, sizeof mp, "%s/mods%s", w64_userdir, tmp + gl);
+            struct stat mst;
+            if (lstat(mp, &mst) == 0 && S_ISREG(mst.st_mode)) {
+                static int mod_overrides;
+                if (__atomic_fetch_add(&mod_overrides, 1, __ATOMIC_RELAXED) < 64)
+                    w64_log("[mod] override %s -> %s", tmp + gl + 1, mp);
+                snprintf(out, cap, "%s", mp);
+                return;
+            }
+        }
+    }
     /* Overlay check: any file previously written under C:\Game\... lives in <userdir>/game_overlay/ */
     if (w64_userdir[0] && w64_gamedir[0]) {
         size_t gl = strlen(w64_gamedir);
