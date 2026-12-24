@@ -33,6 +33,27 @@ import java.io.InputStream;
  */
 public class Re2Activity extends SDLActivity {
     private PadView padView;
+    private TextView hudView;
+    private long hudLastPresents = -1, hudLastTime = 0;
+    private final Handler hudHandler = new Handler(Looper.getMainLooper());
+    private final Runnable hudPoll = new Runnable() {
+        @Override public void run() {
+            if (hudView == null) return;
+            try {
+                long[] st = nativeBootStats();
+                long now = System.nanoTime();
+                if (st != null && st.length >= 3) {
+                    if (hudLastPresents >= 0 && now > hudLastTime) {
+                        double dt = (now - hudLastTime) / 1e9;
+                        double fps = (st[2] - hudLastPresents) / dt;
+                        hudView.setText(String.format(java.util.Locale.US, "%.0f FPS  %.1f ms", fps, fps > 0 ? 1000.0 / fps : 0));
+                    }
+                    hudLastPresents = st[2]; hudLastTime = now;
+                }
+            } catch (Throwable ignored) { }
+            hudHandler.postDelayed(this, 500);
+        }
+    };
     private String touchMode = "auto";
     private LinearLayout bootOverlay;
     private TextView bootTitleView, bootSubView;
@@ -132,6 +153,24 @@ public class Re2Activity extends SDLActivity {
             padView = new PadView(this, touchMode);
             mLayout.addView(padView,
                     new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            /* FPS HUD, default on, top-left corner */
+            hudView = new TextView(this);
+            hudView.setText("-- FPS");
+            hudView.setTextColor(Color.argb(235, 120, 255, 140));
+            hudView.setTextSize(14);
+            hudView.setPadding(16, 8, 16, 8);
+            hudView.setBackgroundColor(Color.argb(120, 0, 0, 0));
+            hudView.setClickable(false);
+            hudView.setFocusable(false);
+            RelativeLayout.LayoutParams hudLp = new RelativeLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            hudLp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+            hudLp.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
+            hudLp.setMargins(12, 12, 0, 0);
+            mLayout.addView(hudView, hudLp);
+            Log.i("DevilMayCry5", "[hud] enabled fps overlay top-left");
+            hudHandler.postDelayed(hudPoll, 500);
 
             /* Non-blocking first-boot JIT compilation indicator; hides automatically on first Vulkan Present */
             bootOverlay = new LinearLayout(this);
