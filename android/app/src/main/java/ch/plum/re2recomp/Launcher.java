@@ -15,6 +15,13 @@ import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -299,13 +306,53 @@ public class Launcher extends Activity {
         }
     }
 
-    private Button menuButton(String desc, Runnable action) {
+    /* Angled hexagonal plate exactly like the design: red glow START, blue others. */
+    private BitmapDrawable plate(boolean red) {
+        int w = 720, h = 110, cut = 42;
+        Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bm);
+        Path path = new Path();
+        path.moveTo(cut, 4); path.lineTo(w - cut, 4); path.lineTo(w - 4, h / 2f);
+        path.lineTo(w - cut, h - 4); path.lineTo(cut, h - 4); path.lineTo(4, h / 2f); path.close();
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setShader(new LinearGradient(0, 0, w, 0,
+            red ? new int[]{Color.argb(235,90,18,22), Color.argb(235,190,45,45), Color.argb(235,40,20,28)}
+                : new int[]{Color.argb(235,16,34,48), Color.argb(235,38,80,105), Color.argb(235,12,22,34)},
+            null, Shader.TileMode.CLAMP));
+        cv.drawPath(path, fill);
+        Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        edge.setStyle(Paint.Style.STROKE); edge.setStrokeWidth(4f);
+        edge.setColor(red ? Color.rgb(255,120,110) : Color.rgb(140,225,245));
+        edge.setShadowLayer(16f, 0, 0, red ? Color.RED : Color.rgb(60,180,220));
+        cv.drawPath(path, edge);
+        return new BitmapDrawable(getResources(), bm);
+    }
+
+    private Button menuButton(String icon, String desc, boolean red, Runnable action) {
         Button btn = new Button(this);
-        btn.setText("");
+        btn.setText(icon + "   " + desc);
         btn.setContentDescription(desc);
-        btn.setBackgroundColor(Color.TRANSPARENT);
+        btn.setTextColor(Color.WHITE);
+        btn.setTypeface(Typeface.DEFAULT_BOLD);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        btn.setLetterSpacing(0.08f);
+        btn.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        btn.setPadding(dp(34), 0, dp(12), 0);
+        btn.setAllCaps(true);
+        btn.setBackground(plate(red));
         btn.setOnClickListener(v -> action.run());
         return btn;
+    }
+
+    private void immersive() {
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    }
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) immersive();
     }
 
     private LinearLayout panel(String titleText) {
@@ -333,6 +380,7 @@ public class Launcher extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        immersive();
         if (!isTaskRoot() && Intent.ACTION_MAIN.equals(getIntent().getAction())
                 && getIntent().hasCategory(Intent.CATEGORY_LAUNCHER)) {
             finish();
@@ -413,19 +461,19 @@ public class Launcher extends Activity {
         aboutPanel.addView(about);
 
         // Clickable menu buttons exactly over the artwork buttons.
-        play = menuButton(getString(R.string.menu_start), () -> {
+        play = menuButton("\u25B6", getString(R.string.menu_start), true, () -> {
             if (GameImporter.installed(gameDir(this))) startGame();
             else showPanel(optionsPanel, optionsPanel, logsPanel, aboutPanel);
         });
-        Button optionsBtn = menuButton(getString(R.string.menu_options),
+        Button optionsBtn = menuButton("\u2699", getString(R.string.menu_options), false,
                 () -> showPanel(optionsPanel, optionsPanel, logsPanel, aboutPanel));
-        Button logsBtn = menuButton(getString(R.string.menu_logs), () -> {
+        Button logsBtn = menuButton("\u2630", getString(R.string.menu_logs), false, () -> {
             StringBuilder sb = new StringBuilder();
             appendTailFiltered(sb, new File(userDir(this), "runtime.log"), 64L * 1024L, "log");
             logView.setText(sb.toString());
             showPanel(logsPanel, optionsPanel, logsPanel, aboutPanel);
         });
-        Button aboutBtn = menuButton(getString(R.string.menu_about),
+        Button aboutBtn = menuButton("\u24D8", getString(R.string.menu_about), false,
                 () -> showPanel(aboutPanel, optionsPanel, logsPanel, aboutPanel));
         root.addView(play);
         root.addView(optionsBtn);
@@ -440,6 +488,7 @@ public class Launcher extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         statusLp.bottomMargin = dp(6);
+        status.setVisibility(View.GONE);
         root.addView(status, statusLp);
 
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -495,11 +544,7 @@ public class Launcher extends Activity {
         File pack = ok ? null : GameImporter.findPack(packSearch);
         if (pack != null && importer == null) { unpack(pack, pack::delete); return; }
         play.setEnabled(true);
-        if (ok) {
-            status.setText(R.string.status_data_found);
-        } else {
-            status.setText(R.string.status_no_data);
-        }
+        status.setVisibility(View.GONE); /* no Ready/clutter text on launcher */
     }
 
     private void setBusy(boolean busy) {
@@ -508,6 +553,7 @@ public class Launcher extends Activity {
         packBtn.setEnabled(!busy);
         cancelBtn.setVisibility(busy ? View.VISIBLE : View.GONE);
         bar.setVisibility(busy ? View.VISIBLE : View.GONE);
+        if (status != null) status.setVisibility(busy ? View.VISIBLE : View.GONE);
     }
 
     private void unpack(File pack, Runnable afterwards) {
