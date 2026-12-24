@@ -70,7 +70,31 @@ static const char *dlc_name_for(uint32_t appid) {
         if (g_dlc_known[i].appid == appid) return g_dlc_known[i].name;
     return "Devil May Cry 5 DLC";
 }
+/* RE Engine scans *.pak in the game root only. Extracted DLC depots sit in
+ * <appid>/ subfolders, so Steam enumeration said "installed" while the pak
+ * itself was invisible at root and DLC loading waited forever. Link every
+ * DLC pak into <userdir>/game_overlay/<basename> (overlay wins over the
+ * game folder in w64_host_path) so the root scan finds it. */
+static void dlc_link_root(const char *path) {
+    if (!w64_userdir[0]) return;
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    char dir[1200], link[1400];
+    snprintf(dir, sizeof dir, "%s/game_overlay", w64_userdir);
+    mkdir(dir, 0777);
+    snprintf(link, sizeof link, "%s/%s", dir, base);
+    struct stat st;
+    if (lstat(link, &st) == 0) {
+        if (S_ISLNK(st.st_mode)) unlink(link);
+        else return; /* real file already there; never overwrite */
+    }
+    if (symlink(path, link) == 0)
+        w64_log("[dlc] overlay link %s -> %s", base, path);
+    else
+        w64_log("[dlc] overlay link FAILED %s -> %s", base, path);
+}
 static void dlc_add(uint32_t appid, const char *path) {
+    dlc_link_root(path); /* every pak file, even for an already-known appid */
     for (int i = 0; i < g_ndlc; i++) if (g_dlc[i].appid == appid) return;
     if (g_ndlc >= MAX_DLC) return;
     g_dlc[g_ndlc].appid = appid;
@@ -95,7 +119,7 @@ static void dlc_scan_dir(const char *dir, uint32_t parent_appid, int depth) {
         struct stat st;
         if (stat(path, &st) != 0) continue;
         if (S_ISDIR(st.st_mode)) {
-            if (depth < 2) {
+            if (depth < 4) {
                 char *end = NULL;
                 long v = strtol(de->d_name, &end, 10);
                 uint32_t appid = (end && *end == 0 && v > 100000 && v < 10000000)

@@ -714,18 +714,26 @@ extern "C" int32_t hp_native_present(int kind, void* self, uint64_t fn, uint32_t
         }
     }
     if (n == 1 || n == 100 || n == 1000) w64_log("[dxgi] %lu presents", n);
+    /* Perf every ~5 s of presents (was every 300 presents = 10 s+ at loading
+     * fps, hiding whether loading was progressing or truly stuck). */
     static struct timespec t0;
-    if (n % 300 == 1) {
+    static unsigned long n0;
+    static uint64_t comp0;
+    {
         struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
-        if (n > 1) {
+        double el = (t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9;
+        if (t0.tv_sec == 0) { t0 = t; n0 = n; }
+        else if (el >= 5.0 && !(flags & DXGI_PRESENT_TEST)) {
             extern void w64_jit_stats(uint64_t*, uint64_t*) __attribute__((weak));
             uint64_t compiled = 0, cached = 0;
             if (w64_jit_stats) w64_jit_stats(&compiled, &cached);
-            w64_log("[perf] %.1f fps frametime=%.1fms jit_cache_loaded=%llu jit_compiled_new=%llu presents=%lu",
-                    300.0 / ((t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9), 1000.0 * ((t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9) / 300.0,
-                    (unsigned long long)cached, (unsigned long long)compiled, n);
+            unsigned long dn = n - n0;
+            w64_log("[perf] %.1f fps frametime=%.1fms jit_cache_loaded=%llu jit_compiled_new=%llu (+%llu/5s) presents=%lu",
+                    dn / el, dn ? 1000.0 * el / dn : 0.0,
+                    (unsigned long long)cached, (unsigned long long)compiled,
+                    (unsigned long long)(compiled - comp0), n);
+            t0 = t; n0 = n; comp0 = compiled;
         }
-        t0 = t;
     }
     return hr;
 }

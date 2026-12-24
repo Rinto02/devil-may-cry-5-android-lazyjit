@@ -334,6 +334,17 @@ static void CreateFileW_(CPU *c)
     uint64_t h = open_file(p, AU(1), AU(4), AU(5));
     static int ftrace = -1;
     if (ftrace < 0) ftrace = getenv("W64_FILES") != NULL;
+    /* Pak opens always logged (bounded): DLC loading stuck needs the exact
+     * pak that fails or never opens, without full file tracing. */
+    {
+        size_t ul = strlen(u);
+        if (ul > 4 && !strcasecmp(u + ul - 4, ".pak")) {
+            static int pak_logs;
+            if (__atomic_fetch_add(&pak_logs, 1, __ATOMIC_RELAXED) < 128)
+                w64_log("[dlc] pak open %s -> %s (host %s)", u,
+                        h == INVALID_HANDLE ? "FAILED" : "ok", p);
+        }
+    }
     if (ftrace) w64_log("[file] CreateFileW %s acc %#x disp %u -> %#llx", u, AU(1), AU(4), (unsigned long long)h);
     else if (h == INVALID_HANDLE && w64_trace) w64_log("[file] CreateFileW %s (%s) failed %u", u, p, w64_get_last_error());
     free(u);
