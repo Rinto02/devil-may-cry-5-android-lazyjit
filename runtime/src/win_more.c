@@ -47,6 +47,25 @@ static void AppPolicyGetThreadInitializationType_(CPU *c) { if (A(1)) wr32(A(1),
 static void SetProcessDpiAwareness_(CPU *c) { RET(0); }
 static void Ok1b_(CPU *c) { RET(1); }
 
+/* WinHTTP offline: fake handles + empty success so the game does not raise
+ * its "A network error has occurred" popup. No real network is used. */
+static void WinHttpHandle_(CPU *c) {
+    static uint64_t next = 0x570000;
+    if (!next) next = 0x570000;
+    w64_log("[net] WinHTTP handle -> offline fake");
+    RET(next += 0x10);
+}
+static void WinHttpOk_(CPU *c) { RET(1); }
+static void WinHttpQueryDataAvailable_(CPU *c) { if (A(1)) wr32(A(1), 0); RET(1); }
+static void WinHttpReadData_(CPU *c) { if (A(3)) wr32(A(3), 0); RET(1); }
+static void WinHttpQueryHeaders_(CPU *c) {
+    /* report status 200 when asked for WINHTTP_QUERY_STATUS_CODE (19) */
+    if (AU(1) == 19 && A(3) && A(4)) { wr32(A(3), 200); wr32(A(4), 4); RET(1); }
+    if (A(4)) wr32(A(4), 0);
+    RET(0);
+}
+
+
 /* ------------------------------------------------------------------ BSTR / VARIANT */
 /* A BSTR points at the characters; the byte length (excluding the NUL) is the 4 bytes before. */
 static uint64_t bstr_alloc(const uint16_t *src, uint32_t nchars)
@@ -273,7 +292,14 @@ static const w64_export_t more_exports[] = {
     { "IMM32.dll", "ImmAssociateContext", ret0 }, { "IMM32.dll", "ImmAssociateContextEx", Ok1_ },
     { "IMM32.dll", "ImmGetCompositionStringW", ret0 }, { "IMM32.dll", "ImmGetConversionStatus", ret0 },
     { "IMM32.dll", "ImmNotifyIME", ret0 }, { "IMM32.dll", "ImmSetCompositionStringW", ret0 },
-    { "WINHTTP.dll", "WinHttpOpen", ret0 }, { "WINHTTP.dll", "WinHttpCloseHandle", Ok1_ },
+    { "WINHTTP.dll", "WinHttpOpen", WinHttpHandle_ }, { "WINHTTP.dll", "WinHttpCloseHandle", Ok1_ },
+    { "WINHTTP.dll", "WinHttpConnect", WinHttpHandle_ }, { "WINHTTP.dll", "WinHttpOpenRequest", WinHttpHandle_ },
+    { "WINHTTP.dll", "WinHttpSendRequest", WinHttpOk_ }, { "WINHTTP.dll", "WinHttpReceiveResponse", WinHttpOk_ },
+    { "WINHTTP.dll", "WinHttpQueryDataAvailable", WinHttpQueryDataAvailable_ },
+    { "WINHTTP.dll", "WinHttpReadData", WinHttpReadData_ },
+    { "WINHTTP.dll", "WinHttpQueryHeaders", WinHttpQueryHeaders_ },
+    { "WINHTTP.dll", "WinHttpSetOption", WinHttpOk_ }, { "WINHTTP.dll", "WinHttpSetTimeouts", WinHttpOk_ },
+    { "WINHTTP.dll", "WinHttpAddRequestHeaders", WinHttpOk_ },
     { "WINHTTP.dll", "WinHttpGetIEProxyConfigForCurrentUser", ret0 }, { "WINHTTP.dll", "WinHttpGetProxyForUrl", ret0 },
     { "CRYPT32.dll", "CertOpenStore", ret0 }, { "CRYPT32.dll", "CertCloseStore", Ok1_ },
     { "CRYPT32.dll", "CertFreeCertificateContext", Ok1_ }, { "CRYPT32.dll", "CertFreeCertificateChain", ret0 },
