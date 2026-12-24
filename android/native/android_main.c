@@ -290,6 +290,77 @@ JNIEXPORT void JNICALL Java_ch_plum_re2recomp_Re2Activity_nativeLook(JNIEnv *env
     if (mx || my) w64_user32_raw_mouse(mx, my, 0, 0);
 }
 
+
+/* GPU busy % via KGSL memstore (Shadow HUD method): sysfs load nodes are
+ * blocked for apps on SD8s Gen4/Adreno 825, so map the memstore read-only
+ * (KGSL_PROP_DEVICE_SHADOW); context entry start!=end means GPU busy.
+ * 5 ms sampler thread -> busy share. -1 unavailable, never faked. */
+#include <fcntl.h>
+#include <stdatomic.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+struct kgsl_shadowprop { unsigned long gpuaddr; size_t size; unsigned int flags; };
+struct kgsl_getproperty { unsigned int type; void *value; size_t sizebytes; };
+static _Atomic uint64_t g_gpu_busy_samples, g_gpu_samples;
+static _Atomic int g_gpu_sampler_state;
+static void *gpu_sampler_thread(void *arg)
+{
+    (void)arg;
+    int fd = open("/dev/kgsl-3d0", O_RDWR | O_CLOEXEC);
+    if (fd < 0) { atomic_store(&g_gpu_sampler_state, -1); return NULL; }
+    struct kgsl_shadowprop shadow = {0};
+    struct kgsl_getproperty prop = { 2, &shadow, sizeof(shadow) };
+    if (ioctl(fd, _IOWR(0x09, 0x02, struct kgsl_getproperty), &prop) != 0 || shadow.size == 0) {
+        close(fd); atomic_store(&g_gpu_sampler_state, -1); return NULL;
+    }
+    void *map = mmap(NULL, shadow.size, PROT_READ, MAP_SHARED, fd, (off_t)shadow.gpuaddr);
+    if (map == MAP_FAILED) { close(fd); atomic_store(&g_gpu_sampler_state, -1); return NULL; }
+    const size_t entry_words = 10;
+    const size_t entries = shadow.size / (entry_words * sizeof(uint32_t));
+    if (entries < 8) { atomic_store(&g_gpu_sampler_state, -1); return NULL; }
+    const volatile uint32_t *mem = (const volatile uint32_t *)map;
+    const size_t first_ring = entries - 6;
+    int live[96]; int n_live = 0, until_scan = 0;
+    for (;;) {
+        if (until_scan-- <= 0) {
+            n_live = 0;
+            for (size_t id = 1; id < entries && n_live < 96; id++) {
+                const volatile uint32_t *e = mem + id * entry_words;
+                if (e[0] != 0 || id >= first_ring) live[n_live++] = (int)id;
+            }
+            until_scan = 40;
+        }
+        int busy = 0;
+        for (int i = 0; i < n_live; i++) {
+            const volatile uint32_t *e = mem + (size_t)live[i] * entry_words;
+            if (e[0] != e[2]) { busy = 1; break; }
+        }
+        if (busy) atomic_fetch_add_explicit(&g_gpu_busy_samples, 1, memory_order_relaxed);
+        atomic_fetch_add_explicit(&g_gpu_samples, 1, memory_order_relaxed);
+        struct timespec ts = { 0, 5000000 };
+        nanosleep(&ts, NULL);
+    }
+    return NULL;
+}
+static int gpu_busy_percent(void)
+{
+    int expected = 0;
+    if (atomic_compare_exchange_strong(&g_gpu_sampler_state, &expected, 1)) {
+        pthread_t th;
+        if (pthread_create(&th, NULL, gpu_sampler_thread, NULL) == 0) pthread_detach(th);
+        else atomic_store(&g_gpu_sampler_state, -1);
+    }
+    if (atomic_load(&g_gpu_sampler_state) < 0) return -1;
+    static uint64_t last_busy, last_samples;
+    uint64_t busy = atomic_load_explicit(&g_gpu_busy_samples, memory_order_relaxed);
+    uint64_t samples = atomic_load_explicit(&g_gpu_samples, memory_order_relaxed);
+    uint64_t d = samples - last_samples;
+    if (d < 50) return -1;
+    int pct = (int)((busy - last_busy) * 100 / d);
+    last_busy = busy; last_samples = samples;
+    return pct;
+}
+
 extern void w64_jit_stats(uint64_t *compiled_out, uint64_t *cached_out) __attribute__((weak));
 extern uint64_t hp_native_present_count(void) __attribute__((weak));
 
@@ -299,9 +370,9 @@ JNIEXPORT jlongArray JNICALL Java_ch_plum_re2recomp_Re2Activity_nativeBootStats(
     uint64_t comp = 0, cached = 0;
     if (w64_jit_stats) w64_jit_stats(&comp, &cached);
     uint64_t presents = hp_native_present_count ? hp_native_present_count() : 0;
-    jlong vals[3] = { (jlong)comp, (jlong)cached, (jlong)presents };
-    jlongArray out = (*env)->NewLongArray(env, 3);
-    if (out) (*env)->SetLongArrayRegion(env, out, 0, 3, vals);
+    jlong vals[4] = { (jlong)comp, (jlong)cached, (jlong)presents, (jlong)gpu_busy_percent() };
+    jlongArray out = (*env)->NewLongArray(env, 4);
+    if (out) (*env)->SetLongArrayRegion(env, out, 0, 4, vals);
     return out;
 }
 

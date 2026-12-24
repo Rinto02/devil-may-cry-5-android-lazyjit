@@ -68,10 +68,16 @@ public class Re2Activity extends SDLActivity {
                     if (hudLastPresents >= 0 && now > hudLastTime) {
                         double dt = (now - hudLastTime) / 1e9;
                         double fps = (st[2] - hudLastPresents) / dt;
-                        int gpu = hudGpuPercent();
-                        hudView.setText(gpu >= 0
-                            ? String.format(java.util.Locale.US, "%.0f  GPU %d%%", fps, gpu)
-                            : String.format(java.util.Locale.US, "%.0f", fps));
+                        int gpu = (st.length >= 4 && st[3] >= 0) ? (int) st[3] : hudGpuPercent();
+                        if (gpu >= 0 && !hudKgslLogged) { hudKgslLogged = true;
+                            Log.i("DevilMayCry5", "[hud] kgsl memstore gpu=" + gpu + "%"); }
+                        int cpu = hudCpuPercent();
+                        float temp = hudBattTemp();
+                        StringBuilder hb = new StringBuilder(String.format(java.util.Locale.US, "%.0f FPS", fps));
+                        if (cpu >= 0) hb.append("  CPU ").append(cpu).append('%');
+                        if (gpu >= 0) hb.append("  GPU ").append(gpu).append('%');
+                        if (temp > 0) hb.append(String.format(java.util.Locale.US, "  %.0f\u00B0", temp));
+                        hudView.setText(hb.toString());
                     }
                     hudLastPresents = st[2]; hudLastTime = now;
                 }
@@ -79,6 +85,32 @@ public class Re2Activity extends SDLActivity {
             hudHandler.postDelayed(this, 500);
         }
     };
+    private long hudLastCpuTicks = -1, hudLastCpuTime = 0;
+    private int hudCpuPercent() {
+        try {
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader("/proc/self/stat"));
+            String line = r.readLine(); r.close();
+            String[] f = line.substring(line.lastIndexOf(')') + 2).split(" ");
+            long ticks = Long.parseLong(f[11]) + Long.parseLong(f[12]); /* utime+stime */
+            long now = System.nanoTime();
+            int pct = -1;
+            if (hudLastCpuTicks >= 0 && now > hudLastCpuTime) {
+                double dt = (now - hudLastCpuTime) / 1e9;
+                pct = (int) Math.min(100, Math.max(0, (ticks - hudLastCpuTicks) / 100.0 / dt
+                        / Runtime.getRuntime().availableProcessors() * 100));
+            }
+            hudLastCpuTicks = ticks; hudLastCpuTime = now;
+            return pct;
+        } catch (Throwable ignored) { return -1; }
+    }
+    private float hudBattTemp() {
+        try {
+            android.content.Intent i = registerReceiver(null,
+                new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+            if (i != null) return i.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1) / 10f;
+        } catch (Throwable ignored) { }
+        return -1;
+    }
     private String touchMode = "auto";
     private LinearLayout bootOverlay;
     private TextView bootTitleView, bootSubView;
@@ -183,7 +215,7 @@ public class Re2Activity extends SDLActivity {
             hudView = new TextView(this);
             hudView.setText("--");
             hudView.setTextColor(Color.argb(235, 120, 255, 140));
-            hudView.setTextSize(11);
+            hudView.setTextSize(12);
             hudView.setPadding(14, 4, 14, 4);
             GradientDrawable hudPill = new GradientDrawable();
             hudPill.setShape(GradientDrawable.RECTANGLE);
