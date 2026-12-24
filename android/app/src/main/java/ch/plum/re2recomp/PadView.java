@@ -4,7 +4,11 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.util.SparseArray;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -23,7 +27,7 @@ public class PadView extends View {
 
     private static final class Btn {
         final String label; final String sub; final int bits; final RectF r = new RectF(); final boolean round;
-        final int tint;
+        final int tint; String badge="";
         Btn(String label, String sub, int bits, boolean round, int tint) {
             this.label = label; this.sub = sub; this.bits = bits; this.round = round; this.tint = tint;
         }
@@ -34,13 +38,13 @@ public class PadView extends View {
     /* DMC5 layout (user design): Y melee, X shoot, B special/style, A jump,
        RB dodge/lock-on, LB Devil Trigger, RS special, Taunt = Back/View. */
     private final Btn[] btns = {
-        new Btn("\u2694", "MELEE ATTACK\nY", Y, true, 0xFFD8A84E),
-        new Btn("\u2316", "SHOOT / RANGED\nX", X, true, 0xFF7FD4E8),
-        new Btn("\u2726", "SPECIAL / STYLE\nB", B, true, 0xFFE86A6A),
-        new Btn("\u2B06", "JUMP\nA", A, true, 0xFF7FE8A8),
+        new Btn("\u2694", "MELEE ATTACK", Y, true, 0xFFD8A84E),
+        new Btn("\u2316", "SHOOT / RANGED", X, true, 0xFF7FD4E8),
+        new Btn("\u2726", "SPECIAL / STYLE", B, true, 0xFFE86A6A),
+        new Btn("\u2B06", "JUMP", A, true, 0xFF7FE8A8),
         new Btn("RB", "DODGE /\nLOCK-ON", RB, true, 0xFFB8C4D4),
-        new Btn("\u2620", "DEVIL TRIGGER\nLB", LB, true, 0xFF7FA8E8),
-        new Btn("\u2727", "DOPPELGANGER /\nSPECIAL  RS", RS, true, 0xFFB8C4D4),
+        new Btn("\u2620", "DEVIL TRIGGER", LB, true, 0xFF7FA8E8),
+        new Btn("\u2727", "DOPPELGANGER /\nSPECIAL", RS, true, 0xFFB8C4D4),
         new Btn("\u263A", "TAUNT", BACK, true, 0xFFB8C4D4),
         new Btn("WEAPON \u25C0  LT", "", LT, false, 0xFF7FD4E8),
         new Btn("RT  WEAPON \u25B6", "", RT, false, 0xFF7FD4E8),
@@ -51,6 +55,8 @@ public class PadView extends View {
         new Btn("LS", "", LS, true, 0xFF7FD4E8),
         new Btn("START", "", START, false, 0xFFB8C4D4),
     };
+    { btns[0].badge="Y"; btns[1].badge="X"; btns[2].badge="B"; btns[3].badge="A";
+      btns[4].badge="RB"; btns[5].badge="LB"; btns[6].badge="RS"; }
     private float lookX, lookY;
     static final float LOOK_GAIN = 1.0f;
     private final SparseArray<Integer> owner = new SparseArray<>();
@@ -111,42 +117,116 @@ public class PadView extends View {
 
     @Override protected void onDraw(Canvas cv) {
         float u = Math.min(getWidth(), getHeight()) / 12f;
-        /* Left analog ring with tick marks + LS knob. */
-        fill.setColor(Color.argb(45, 20, 40, 55));
-        cv.drawCircle(stickCx, stickCy, stickR, fill);
-        stroke.setColor(Color.argb(200, 127, 212, 232));
-        cv.drawCircle(stickCx, stickCy, stickR, stroke);
-        cv.drawCircle(stickCx, stickCy, stickR * 0.82f, stroke);
-        for (int i = 0; i < 8; i++) {
-            double an = i * Math.PI / 4;
-            cv.drawLine(stickCx + (float) Math.cos(an) * stickR * 0.9f, stickCy + (float) Math.sin(an) * stickR * 0.9f,
-                        stickCx + (float) Math.cos(an) * stickR, stickCy + (float) Math.sin(an) * stickR, stroke);
+        text.setTypeface(Typeface.DEFAULT_BOLD);
+        /* LS ring: dark glass disc, cyan double ring, tick marks, glass knob. */
+        float cx = stickCx, cy = stickCy, r = stickR;
+        fill.setShader(new RadialGradient(cx, cy - r * 0.3f, r * 1.15f,
+            new int[]{Color.argb(105, 38, 62, 78), Color.argb(88, 10, 20, 30), Color.argb(120, 4, 10, 16)},
+            new float[]{0f, 0.65f, 1f}, Shader.TileMode.CLAMP));
+        cv.drawCircle(cx, cy, r, fill); fill.setShader(null);
+        stroke.setStrokeWidth(Math.max(2f, u * 0.045f));
+        stroke.setColor(Color.argb(215, 127, 212, 232)); cv.drawCircle(cx, cy, r, stroke);
+        stroke.setColor(Color.argb(120, 127, 212, 232)); cv.drawCircle(cx, cy, r * 0.84f, stroke);
+        for (int i = 0; i < 12; i++) {
+            double an = i * Math.PI / 6;
+            cv.drawLine(cx + (float) Math.cos(an) * r * 0.88f, cy + (float) Math.sin(an) * r * 0.88f,
+                        cx + (float) Math.cos(an) * r * 0.98f, cy + (float) Math.sin(an) * r * 0.98f, stroke);
         }
-        fill.setColor(Color.argb(170, 30, 45, 60));
-        cv.drawCircle(stickCx + lx * stickR * 0.55f, stickCy - ly * stickR * 0.55f, stickR * 0.38f, fill);
-        cv.drawCircle(stickCx + lx * stickR * 0.55f, stickCy - ly * stickR * 0.55f, stickR * 0.38f, stroke);
-        cv.drawText("LS", stickCx + lx * stickR * 0.55f,
-                    stickCy - ly * stickR * 0.55f + text.getTextSize() / 3, text);
-        stroke.setColor(Color.argb(170, 255, 255, 255));
-        for (Btn btn : btns) {
-            boolean down = (held & btn.bits) != 0;
-            fill.setColor(down ? Color.argb(190, 218, 56, 58) : Color.argb(120, 12, 20, 30));
-            stroke.setColor(down ? Color.WHITE : btn.tint);
-            if (btn.round) { cv.drawOval(btn.r, fill); cv.drawOval(btn.r, stroke); }
-            else { cv.drawRoundRect(btn.r, u * 0.16f, u * 0.16f, fill); cv.drawRoundRect(btn.r, u * 0.16f, u * 0.16f, stroke); }
-            float ts = text.getTextSize();
-            text.setTextSize(btn.round ? btn.r.height() * 0.34f : u * 0.34f);
-            cv.drawText(btn.label, btn.r.centerX(), btn.r.centerY() + text.getTextSize() / 3, text);
-            text.setTextSize(ts);
-            if (!btn.sub.isEmpty()) {
-                float ss = text.getTextSize(); text.setTextSize(u * 0.26f);
-                String[] lines = btn.sub.split("\n");
-                for (int i = 0; i < lines.length; i++)
-                    cv.drawText(lines[i], btn.r.centerX(), btn.r.bottom + u * 0.34f + i * u * 0.3f, text);
-                text.setTextSize(ss);
+        float kx = cx + lx * r * 0.55f, ky = cy - ly * r * 0.55f, kr = r * 0.40f;
+        fill.setShader(new RadialGradient(kx, ky - kr * 0.4f, kr * 1.2f,
+            new int[]{Color.argb(215, 92, 112, 128), Color.argb(205, 34, 48, 62), Color.argb(225, 12, 20, 30)},
+            new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
+        cv.drawCircle(kx, ky, kr, fill); fill.setShader(null);
+        stroke.setColor(Color.argb(230, 190, 225, 240)); cv.drawCircle(kx, ky, kr, stroke);
+        text.setTextSize(u * 0.34f); text.setColor(Color.argb(240, 235, 245, 250));
+        cv.drawText("LS", kx, ky + text.getTextSize() / 3, text);
+        for (int i = 0; i < btns.length; i++) drawBtn(cv, btns[i], i, u);
+    }
+
+    private void drawBtn(Canvas cv, Btn btn, int idx, float u) {
+        boolean down = (held & btn.bits) != 0;
+        RectF b = btn.r; float cx = b.centerX(), cy = b.centerY(), r = b.width() / 2f;
+        if (idx == 8 || idx == 9) { /* LT/RT angled weapon plates */
+            Path path = new Path(); float cut = b.height() * 0.45f;
+            if (idx == 8) { path.moveTo(b.left + cut, b.top); path.lineTo(b.right, b.top); path.lineTo(b.right, b.bottom); path.lineTo(b.left, b.bottom); }
+            else { path.moveTo(b.left, b.top); path.lineTo(b.right - cut, b.top); path.lineTo(b.right, b.bottom); path.lineTo(b.left, b.bottom); }
+            path.close();
+            fill.setColor(down ? Color.argb(200, 70, 130, 155) : Color.argb(150, 16, 34, 48));
+            cv.drawPath(path, fill);
+            stroke.setStrokeWidth(Math.max(2f, u * 0.04f));
+            stroke.setColor(Color.argb(225, 140, 215, 235)); cv.drawPath(path, stroke);
+            text.setTextSize(u * 0.30f); text.setColor(Color.argb(245, 235, 248, 252));
+            cv.drawText(btn.label, cx, cy + text.getTextSize() / 3, text);
+            return;
+        }
+        if (idx >= 10 && idx <= 13) { /* D-pad glass squares */
+            fill.setShader(new RadialGradient(cx, cy - r * 0.4f, r * 1.3f,
+                new int[]{Color.argb(170, 52, 76, 94), Color.argb(150, 14, 26, 38)},
+                null, Shader.TileMode.CLAMP));
+            cv.drawRoundRect(b, r * 0.28f, r * 0.28f, fill); fill.setShader(null);
+            stroke.setStrokeWidth(Math.max(2f, u * 0.04f));
+            stroke.setColor(down ? Color.WHITE : Color.argb(220, 160, 205, 225));
+            cv.drawRoundRect(b, r * 0.28f, r * 0.28f, stroke);
+            text.setTextSize(r * 0.85f); text.setColor(Color.argb(245, 240, 248, 252));
+            cv.drawText(btn.label, cx, cy + text.getTextSize() / 3, text);
+            if (idx == 10) { text.setTextSize(u * 0.24f);
+                cv.drawText("D-PAD", cx, b.bottom + u * 0.85f + r * 2.1f, text); }
+            return;
+        }
+        if (idx == 15) { /* START small plate top-right */
+            fill.setColor(down ? Color.argb(200, 70, 130, 155) : Color.argb(140, 16, 34, 48));
+            cv.drawRoundRect(b, u * 0.18f, u * 0.18f, fill);
+            stroke.setColor(Color.argb(220, 160, 205, 225)); cv.drawRoundRect(b, u * 0.18f, u * 0.18f, stroke);
+            text.setTextSize(u * 0.30f); text.setColor(Color.argb(245, 240, 248, 252));
+            cv.drawText(btn.label, cx, cy + text.getTextSize() / 3, text);
+            return;
+        }
+        /* Circular glass button: radial glass, tinted rim, inner ring, glow when pressed. */
+        int tint = btn.tint;
+        fill.setShader(new RadialGradient(cx, cy - r * 0.45f, r * 1.25f,
+            down ? new int[]{Color.argb(225, 120, 160, 185), Color.argb(215, 45, 80, 105), Color.argb(230, 16, 32, 48)}
+                 : new int[]{Color.argb(165, 58, 84, 104), Color.argb(145, 18, 34, 50), Color.argb(175, 6, 14, 24)},
+            new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+        cv.drawCircle(cx, cy, r, fill); fill.setShader(null);
+        stroke.setStrokeWidth(Math.max(2.5f, u * 0.055f));
+        stroke.setColor(down ? Color.WHITE : tint);
+        if (down) stroke.setShadowLayer(u * 0.18f, 0, 0, tint);
+        cv.drawCircle(cx, cy, r - stroke.getStrokeWidth() / 2, stroke);
+        stroke.clearShadowLayer();
+        stroke.setStrokeWidth(Math.max(1.5f, u * 0.03f));
+        stroke.setColor(Color.argb(130, 210, 235, 248)); cv.drawCircle(cx, cy, r * 0.82f, stroke);
+        /* gloss highlight */
+        fill.setColor(Color.argb(52, 255, 255, 255));
+        cv.drawOval(new RectF(cx - r * 0.62f, cy - r * 0.82f, cx + r * 0.62f, cy - r * 0.18f), fill);
+        /* weapon icon glyph */
+        text.setTextSize(r * (idx == 4 || idx == 14 ? 0.52f : 0.78f));
+        text.setColor(Color.argb(250, 242, 248, 252));
+        text.setShadowLayer(u * 0.06f, 0, u * 0.03f, Color.BLACK);
+        cv.drawText(btn.label, cx, cy + text.getTextSize() / 3, text);
+        text.clearShadowLayer();
+        /* label above for Y/RS, below for the rest, as in the design */
+        if (!btn.sub.isEmpty()) {
+            text.setTextSize(u * 0.24f); text.setColor(Color.argb(238, 232, 242, 248));
+            text.setShadowLayer(u * 0.05f, 0, u * 0.02f, Color.BLACK);
+            String[] lines = btn.sub.split("\n");
+            boolean above = (idx == 0 || idx == 6);
+            for (int i = 0; i < lines.length; i++) {
+                float y = above ? b.top - u * 0.18f - (lines.length - 1 - i) * u * 0.30f
+                                : b.bottom + u * 0.36f + i * u * 0.30f;
+                cv.drawText(lines[i], cx, y, text);
             }
+            text.clearShadowLayer();
         }
-        stroke.setColor(Color.argb(170, 255, 255, 255));
+        /* letter badge at bottom edge */
+        if (!btn.badge.isEmpty()) {
+            float br = u * 0.21f, bx = cx, by = b.bottom - br * 0.35f;
+            fill.setColor(Color.argb(235, 10, 18, 28)); cv.drawCircle(bx, by, br, fill);
+            stroke.setStrokeWidth(Math.max(1.5f, u * 0.03f)); stroke.setColor(tint);
+            cv.drawCircle(bx, by, br, stroke);
+            text.setTextSize(br * (btn.badge.length() > 1 ? 0.72f : 0.95f));
+            text.setColor(Color.argb(250, 240, 248, 252));
+            cv.drawText(btn.badge, bx, by + text.getTextSize() / 3, text);
+        }
     }
 
     private int hit(float x, float y) {

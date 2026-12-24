@@ -9,8 +9,8 @@ android {
         applicationId = "dev.rinto02.dmc5re2jit"
         minSdk = 29
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.2.0-dmc5"
+        versionCode = 12
+        versionName = "0.2.1-dmc5"
         ndk { abiFilters += "arm64-v8a" }
         val isLazy = System.getenv("RE2_LAZY_JIT") != "0"
         buildConfigField("boolean", "LAZY_JIT", isLazy.toString())
