@@ -51,8 +51,6 @@ public class PadView extends View {
         new Btn("LS", "", LS, true, 0xFF7FD4E8),
         new Btn("START", "", START, false, 0xFFB8C4D4),
     };
-    private final RectF toggle = new RectF();
-    private boolean shown;
     private float lookX, lookY;
     static final float LOOK_GAIN = 1.0f;
     private final SparseArray<Integer> owner = new SparseArray<>();
@@ -74,18 +72,10 @@ public class PadView extends View {
         return false;
     }
 
-    public void hideForGamepad() {
-        if (shown) {
-            shown = false;
-            release();
-            invalidate();
-        }
-    }
-
-    public PadView(Context c, String touchMode) {
+    public PadView(Context c) {
         super(c);
         /* Universal touch: always on unless explicitly off; hardware pad coexists. */
-        shown = !"off".equals(touchMode);
+        /* universal touch always on, no pad option/toggle */
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeWidth(3f);
         stroke.setColor(Color.argb(170, 255, 255, 255));
@@ -113,8 +103,7 @@ public class PadView extends View {
         place(10, dcx, dcy - dd, db); place(11, dcx, dcy + dd, db);
         place(12, dcx - dd, dcy, db); place(13, dcx + dd, dcy, db);
         place(14, stickCx + stickR * 1.15f, stickCy + stickR * 0.95f, h * 0.035f); // LS click
-        btns[15].r.set(w - u * 3.4f, u * 1.35f, w - u * 1.35f, u * 2.0f);          // START under gear
-        toggle.set(w - u * 1.15f, u * 0.35f, w - u * 0.35f, u * 1.15f);            // gear
+        btns[15].r.set(w - u * 2.6f, u * 0.35f, w - u * 0.35f, u * 1.15f);          // START top-right
         text.setTextSize(u * 0.42f);
     }
 
@@ -122,14 +111,6 @@ public class PadView extends View {
 
     @Override protected void onDraw(Canvas cv) {
         float u = Math.min(getWidth(), getHeight()) / 12f;
-        /* Settings gear, top-right (toggles the touch layout). */
-        fill.setColor(Color.argb(140, 10, 14, 20));
-        cv.drawRoundRect(toggle, u * 0.18f, u * 0.18f, fill);
-        cv.drawRoundRect(toggle, u * 0.18f, u * 0.18f, stroke);
-        float gs = text.getTextSize(); text.setTextSize(u * 0.55f);
-        cv.drawText("\u2699", toggle.centerX(), toggle.centerY() + text.getTextSize() / 3, text);
-        text.setTextSize(gs);
-        if (!shown) return;
         /* Left analog ring with tick marks + LS knob. */
         fill.setColor(Color.argb(45, 20, 40, 55));
         cv.drawCircle(stickCx, stickCy, stickR, fill);
@@ -169,8 +150,6 @@ public class PadView extends View {
     }
 
     private int hit(float x, float y) {
-        if (toggle.contains(x, y)) return -3;
-        if (!shown) return -2;
         float dx = x - stickCx, dy = y - stickCy;
         if (dx * dx + dy * dy < stickR * stickR * 2.1f) return -1;
         float rdx = x - rStickCx, rdy = y - rStickCy;
@@ -188,7 +167,6 @@ public class PadView extends View {
         switch (a) {
         case MotionEvent.ACTION_DOWN: case MotionEvent.ACTION_POINTER_DOWN: {
             int h = hit(e.getX(idx), e.getY(idx));
-            if (h == -3) { shown = !shown; release(); invalidate(); return true; }
             owner.put(id, h);
             if (h == -2) { rsX0 = lookX = e.getX(idx); rsY0 = lookY = e.getY(idx); rsT0 = e.getEventTime(); rsMoved = false; }
             if (h >= 0) { held |= btns[h].bits; send(); }

@@ -139,7 +139,6 @@ public class Re2Activity extends SDLActivity {
         } catch (Throwable ignored) { }
         return -1;
     }
-    private String touchMode = "auto";
     private LinearLayout bootOverlay;
     private TextView bootTitleView, bootSubView;
     private final Handler bootHandler = new Handler(Looper.getMainLooper());
@@ -233,9 +232,8 @@ public class Re2Activity extends SDLActivity {
         if (mSurface == null) return;
         android.content.Intent in = getIntent();
         SharedPreferences prefs = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
-        touchMode = (in != null && in.hasExtra("touch_mode")) ? in.getStringExtra("touch_mode") : prefs.getString(Launcher.PREF_TOUCH, "auto");
         if (mLayout != null) {
-            padView = new PadView(this, touchMode);
+            padView = new PadView(this);
             mLayout.addView(padView,
                     new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -383,7 +381,7 @@ public class Re2Activity extends SDLActivity {
             else if (event.getAction() == KeyEvent.ACTION_UP) nativeKey(0x1B /* VK_ESCAPE */, false);
             return true;
         }
-        if ("auto".equals(touchMode) && padView != null && event.getDeviceId() > 0
+        if (padView != null && event.getDeviceId() > 0
                 && kc != KeyEvent.KEYCODE_VOLUME_UP && kc != KeyEvent.KEYCODE_VOLUME_DOWN && kc != KeyEvent.KEYCODE_VOLUME_MUTE) {
             InputDevice d = event.getDevice();
             if (d != null && ((d.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
@@ -395,7 +393,7 @@ public class Re2Activity extends SDLActivity {
     }
 
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
-        if ("auto".equals(touchMode) && padView != null && event.getDeviceId() > 0
+        if (padView != null && event.getDeviceId() > 0
                 && (event.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
             /* universal touch stays visible with hardware pad */
         }

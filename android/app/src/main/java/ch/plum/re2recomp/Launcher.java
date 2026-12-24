@@ -37,7 +37,6 @@ import java.util.Locale;
 public class Launcher extends Activity {
     private static final int PICK_FOLDER = 1, PICK_PACK = 2, PICK_DRIVER = 3, EXPORT_LOG = 4;
     static final String PREFS = "dmc5re2jit";
-    static final String PREF_TOUCH = "touch_mode"; // internal, no launcher UI
 
     private TextView status;
     private ProgressBar bar;
@@ -554,7 +553,6 @@ public class Launcher extends Activity {
         i.putExtra("res_mode", "720");
         i.putExtra("gfx_preset", "low");
         i.putExtra("fps_cap", 50);
-        i.putExtra("touch_mode", p.getString(PREF_TOUCH, "auto"));
         VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
         if (cd != null) {
             i.putExtra("vk_driver", "custom");
