@@ -394,7 +394,7 @@ public class Launcher extends Activity {
         root.setBackgroundColor(Color.BLACK);
         ImageView bgImg = new ImageView(this);
         bgImg.setImageResource(R.drawable.launcher_bg);
-        bgImg.setScaleType(ImageView.ScaleType.FIT_XY);
+        bgImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
         root.addView(bgImg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
