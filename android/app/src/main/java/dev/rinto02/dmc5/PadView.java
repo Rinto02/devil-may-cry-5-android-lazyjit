@@ -92,24 +92,24 @@ public class PadView extends View {
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         float u = Math.min(w, h) / 12f;
         /* Left stick: big ring bottom-left, as in the design. */
-        stickR = h * 0.145f; stickCx = w * 0.105f; stickCy = h * 0.79f;
+        stickR = h * 0.118f; stickCx = w * 0.095f; stickCy = h * 0.80f;
         rStickR = stickR; rStickCx = -9999; rStickCy = -9999; /* camera = drag look, no RS stick drawn */
         /* Right cluster, positions from the design (fractions of w/h). */
-        place(0, w * 0.835f, h * 0.545f, h * 0.085f);  // Y melee
-        place(1, w * 0.765f, h * 0.645f, h * 0.072f);  // X shoot
-        place(2, w * 0.925f, h * 0.635f, h * 0.072f);  // B special
-        place(3, w * 0.835f, h * 0.845f, h * 0.072f);  // A jump
-        place(4, w * 0.835f, h * 0.695f, h * 0.052f);  // RB dodge
-        place(5, w * 0.925f, h * 0.845f, h * 0.085f);  // LB Devil Trigger
-        place(6, w * 0.925f, h * 0.465f, h * 0.055f);  // RS special
-        place(7, w * 0.745f, h * 0.845f, h * 0.052f);  // Taunt
+        place(0, w * 0.838f, h * 0.535f, h * 0.068f);  // Y melee
+        place(1, w * 0.772f, h * 0.632f, h * 0.058f);  // X shoot
+        place(2, w * 0.918f, h * 0.628f, h * 0.058f);  // B special
+        place(3, w * 0.838f, h * 0.832f, h * 0.058f);  // A jump
+        place(4, w * 0.838f, h * 0.690f, h * 0.043f);  // RB dodge
+        place(5, w * 0.918f, h * 0.832f, h * 0.068f);  // LB Devil Trigger
+        place(6, w * 0.918f, h * 0.455f, h * 0.045f);  // RS special
+        place(7, w * 0.755f, h * 0.832f, h * 0.043f);  // Taunt
         btns[8].r.set(w * 0.035f, h * 0.445f, w * 0.145f, h * 0.50f);   // LT weapon
         btns[9].r.set(w * 0.155f, h * 0.445f, w * 0.265f, h * 0.50f);   // RT weapon
         float dcx = w * 0.245f, dcy = h * 0.625f, db = h * 0.032f, dd = h * 0.072f;
         place(10, dcx, dcy - dd, db); place(11, dcx, dcy + dd, db);
         place(12, dcx - dd, dcy, db); place(13, dcx + dd, dcy, db);
         place(14, stickCx + stickR * 1.15f, stickCy + stickR * 0.95f, h * 0.035f); // LS click
-        btns[15].r.set(w - u * 2.6f, u * 0.35f, w - u * 0.35f, u * 1.15f);          // START top-right
+        btns[15].r.set(w * 0.465f, h * 0.025f, w * 0.535f, h * 0.085f); // START top-center, HUD top-right
         text.setTextSize(u * 0.42f);
     }
 
@@ -213,7 +213,7 @@ public class PadView extends View {
             for (int i = 0; i < lines.length; i++) {
                 float y = above ? b.top - u * 0.18f - (lines.length - 1 - i) * u * 0.30f
                                 : b.bottom + u * 0.36f + i * u * 0.30f;
-                cv.drawText(lines[i], cx, y, text);
+                float lx2 = Math.max(text.measureText(lines[i]) / 2 + 4, Math.min(getWidth() - text.measureText(lines[i]) / 2 - 4, cx)); cv.drawText(lines[i], lx2, y, text);
             }
             text.clearShadowLayer();
         }

@@ -565,6 +565,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     }
     /* Avoid unnecessary mid-frame render-pass splits on tile-based mobile GPUs (Adreno/Mali). */
     setenv("HP_DXVK_IMPLICIT_FLUSH", "0", 0);
+    setenv("HP_SYNC_INTERVAL", "0", 0); /* pacer caps fps; vsync queue kept GPU 100% */
     {
         char errp[1200];
         snprintf(errp, sizeof errp, "%s/stderr.log", w64_userdir);
@@ -598,7 +599,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
                 "dxvk.numCompilerThreads = %d\n"
                 "dxgi.maxFrameLatency = %d\n",
                 4,
-                2);
+                1);
             fclose(cf);
             setenv("DXVK_CONFIG_FILE", confp, 0);
         }
