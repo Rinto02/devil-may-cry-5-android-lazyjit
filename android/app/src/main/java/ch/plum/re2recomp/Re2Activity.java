@@ -73,11 +73,12 @@ public class Re2Activity extends SDLActivity {
                             Log.i("DevilMayCry5", "[hud] kgsl memstore gpu=" + gpu + "%"); }
                         int cpu = hudCpuPercent();
                         float temp = hudBattTemp();
-                        StringBuilder hb = new StringBuilder(String.format(java.util.Locale.US, "%.0f FPS", fps));
-                        if (cpu >= 0) hb.append("  CPU ").append(cpu).append('%');
-                        if (gpu >= 0) hb.append("  GPU ").append(gpu).append('%');
-                        if (temp > 0) hb.append(String.format(java.util.Locale.US, "  %.0f\u00B0", temp));
-                        hudView.setText(hb.toString());
+                        /* DXVK-style fixed-width fields: pill width never jitters between polls. */
+                        String hb = String.format(java.util.Locale.US, "FPS %3.0f", fps)
+                            + " | CPU " + (cpu >= 0 ? String.format(java.util.Locale.US, "%3d%%", cpu) : " --%")
+                            + " | GPU " + (gpu >= 0 ? String.format(java.util.Locale.US, "%3d%%", gpu) : " --%")
+                            + (temp > 0 ? String.format(java.util.Locale.US, " | %2.0f\u00B0C", temp) : "");
+                        hudView.setText(hb);
                     }
                     hudLastPresents = st[2]; hudLastTime = now;
                 }
@@ -211,16 +212,27 @@ public class Re2Activity extends SDLActivity {
             mLayout.addView(padView,
                     new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-            /* FPS HUD, default on, top-left corner */
+            /* HUD: DXVK-overlay style (monospace, dark translucent box, light text)
+               in a slim GameNative-like pill, top-left. All sizes in dp so it
+               stays readable on high-density screens. */
+            float hudDensity = getResources().getDisplayMetrics().density;
             hudView = new TextView(this);
-            hudView.setText("--");
-            hudView.setTextColor(Color.argb(235, 120, 255, 140));
-            hudView.setTextSize(12);
-            hudView.setPadding(14, 4, 14, 4);
+            hudView.setText("FPS  -- | CPU  --% | GPU  --%");
+            hudView.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+            hudView.setTextColor(Color.argb(255, 235, 238, 242));
+            hudView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
+            hudView.setLetterSpacing(0.02f);
+            hudView.setIncludeFontPadding(false);
+            hudView.setGravity(Gravity.CENTER);
+            hudView.setSingleLine(true);
+            hudView.setShadowLayer(2f, 0f, 1f, Color.argb(200, 0, 0, 0));
+            hudView.setPadding(Math.round(12 * hudDensity), Math.round(6 * hudDensity),
+                               Math.round(12 * hudDensity), Math.round(6 * hudDensity));
             GradientDrawable hudPill = new GradientDrawable();
             hudPill.setShape(GradientDrawable.RECTANGLE);
-            hudPill.setCornerRadius(999f);
-            hudPill.setColor(Color.argb(90, 0, 0, 0));
+            hudPill.setCornerRadius(10 * hudDensity);
+            hudPill.setColor(Color.argb(165, 10, 12, 16));
+            hudPill.setStroke(Math.max(1, Math.round(hudDensity)), Color.argb(70, 255, 255, 255));
             hudView.setBackground(hudPill);
             hudView.setClickable(false);
             hudView.setFocusable(false);
@@ -228,9 +240,10 @@ public class Re2Activity extends SDLActivity {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             hudLp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
             hudLp.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
-            hudLp.setMargins(12, 12, 0, 0);
+            int hudMargin = Math.round(10 * hudDensity);
+            hudLp.setMargins(hudMargin, hudMargin, 0, 0);
             mLayout.addView(hudView, hudLp);
-            Log.i("DevilMayCry5", "[hud] enabled slim fps pill top-left");
+            Log.i("DevilMayCry5", "[hud] enabled dxvk-style monospace pill top-left");
             hudHandler.postDelayed(hudPoll, 500);
 
             /* Non-blocking first-boot JIT compilation indicator; hides automatically on first Vulkan Present */
