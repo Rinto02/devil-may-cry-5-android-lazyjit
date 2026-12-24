@@ -46,7 +46,7 @@ public class Re2Activity extends SDLActivity {
                 java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(path));
                 String line = r.readLine(); r.close();
                 if (line == null) continue;
-                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\d+)").matcher(line);
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)").matcher(line);
                 if (m.find()) {
                     int v = Integer.parseInt(m.group(1));
                     if (!hudKgslLogged) { hudKgslLogged = true; Log.i("DevilMayCry5", "[hud] kgsl available path=" + path); }
