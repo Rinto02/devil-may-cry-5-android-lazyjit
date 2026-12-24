@@ -1,9 +1,11 @@
+#define _GNU_SOURCE
 /*
  * steam.c - steam_api64.dll offline shim for Devil May Cry 5 (AppID 601150).
  */
 #include "w64.h"
 #include <dirent.h>
 #include <pthread.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -39,6 +41,89 @@ static void steam_save_path(const char *rel, char *out, size_t cap)
 }
 
 const char *w64_current_hostfn(void);
+
+/* ---- DLC detection from the user's own imported game folder ----
+ * Steam DLC depots for Devil May Cry 5 extract as <appid>/re_dlc_*.pak
+ * (tiny unlock pak; content itself is in the base paks). We only report
+ * DLC whose extracted pak is actually present in w64_gamedir. */
+typedef struct { uint32_t appid; char name[96]; char path[1100]; } dlc_entry_t;
+#define MAX_DLC 64
+static dlc_entry_t g_dlc[MAX_DLC];
+static int g_ndlc = -1;
+static const struct { uint32_t appid; const char *name; } g_dlc_known[] = {
+    { 941950, "Devil May Cry 5 - Alt Style Rank Announcers" },
+    { 941951, "Devil May Cry 5 - Alt Title Calls" },
+    { 941952, "Devil May Cry 5 - Live Action Cutscenes" },
+    { 941953, "Devil May Cry 5 - DMC1 Battle Track 3-Pack" },
+    { 941954, "Devil May Cry 5 - DMC2 Battle Track 3-Pack" },
+    { 941955, "Devil May Cry 5 - DMC3 Battle Track 3-Pack" },
+    { 941956, "Devil May Cry 5 - DMC4 Battle Track 3-Pack" },
+    { 941957, "Devil May Cry 5 - Gerbera GP01" },
+    { 941958, "Devil May Cry 5 - Pasta Breaker" },
+    { 941959, "Devil May Cry 5 - Sweet Surrender" },
+    { 941960, "Devil May Cry 5 - Mega Buster" },
+    { 941961, "Devil May Cry 5 - Cavaliere R" },
+    { 1432640, "Devil May Cry 5 - Playable Character: Vergil" },
+};
+static const char *dlc_name_for(uint32_t appid) {
+    for (size_t i = 0; i < sizeof g_dlc_known / sizeof g_dlc_known[0]; i++)
+        if (g_dlc_known[i].appid == appid) return g_dlc_known[i].name;
+    return "Devil May Cry 5 DLC";
+}
+static void dlc_add(uint32_t appid, const char *path) {
+    for (int i = 0; i < g_ndlc; i++) if (g_dlc[i].appid == appid) return;
+    if (g_ndlc >= MAX_DLC) return;
+    g_dlc[g_ndlc].appid = appid;
+    snprintf(g_dlc[g_ndlc].name, sizeof g_dlc[0].name, "%s", dlc_name_for(appid));
+    snprintf(g_dlc[g_ndlc].path, sizeof g_dlc[0].path, "%s", path);
+    w64_log("[dlc] found appid=%u name=%s path=%s", appid, g_dlc[g_ndlc].name, path);
+    g_ndlc++;
+}
+static int is_dlc_pak(const char *n) {
+    size_t l = strlen(n);
+    return l > 4 && !strcasecmp(n + l - 4, ".pak") &&
+           (strcasestr(n, "dlc") != NULL);
+}
+static void dlc_scan_dir(const char *dir, uint32_t parent_appid, int depth) {
+    DIR *dp = opendir(dir);
+    if (!dp) return;
+    struct dirent *de;
+    while ((de = readdir(dp)) != NULL) {
+        if (de->d_name[0] == '.') continue;
+        char path[1100];
+        snprintf(path, sizeof path, "%s/%s", dir, de->d_name);
+        struct stat st;
+        if (stat(path, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode)) {
+            if (depth < 2) {
+                char *end = NULL;
+                long v = strtol(de->d_name, &end, 10);
+                uint32_t appid = (end && *end == 0 && v > 100000 && v < 10000000)
+                                 ? (uint32_t)v : parent_appid;
+                dlc_scan_dir(path, appid, depth + 1);
+            }
+        } else if (st.st_size > 0 && is_dlc_pak(de->d_name)) {
+            if (parent_appid) dlc_add(parent_appid, path);
+            else w64_log("[dlc] unmapped dlc pak (no appid folder): %s", path);
+        }
+    }
+    closedir(dp);
+}
+static int dlc_count(void) {
+    if (g_ndlc < 0) {
+        g_ndlc = 0;
+        if (w64_gamedir[0]) dlc_scan_dir(w64_gamedir, 0, 0);
+        w64_log("[dlc] scan done dir=%s count=%d", w64_gamedir, g_ndlc);
+    }
+    return g_ndlc;
+}
+static int dlc_installed(uint32_t appid) {
+    dlc_count();
+    for (int i = 0; i < g_ndlc; i++) if (g_dlc[i].appid == appid) return 1;
+    return 0;
+}
+
+
 
 static int steam_fake(void)
 {
@@ -238,7 +323,8 @@ static void method(CPU *c)
             return;
         }
     } else if (!strncmp(ifn, "SteamUser", 9)) {
-        if (k == 0 || k == 1) r = 1;
+        if (k == 0) r = 1; /* GetHSteamUser */
+        else if (k == 1) { r = 0; if (!dup) w64_log("[net] SteamUser BLoggedOn -> 0 (offline, no network popup)"); }
         else if (k == 2) sret = 1;
         else if (k == 6) { /* GetUserDataFolder(char *pchBuffer, int cubBuffer) */
             char *dst = AP(1); int32_t cap = AI(2);
@@ -266,12 +352,51 @@ static void method(CPU *c)
         }
         else if (k == 21) r = (uintptr_t)"english";
     } else if (!strncmp(ifn, "STEAMAPPS_INTERFACE_VERSION", 27) || !strncmp(ifn, "SteamApps", 9)) {
-        if (k == 0 || k == 6 || k == 7) r = 1;                /* BIsSubscribed, BIsSubscribedApp, BIsDlcInstalled */
+        if (k == 0) r = 1;                                    /* BIsSubscribed */
+        else if (k == 6) {                                    /* BIsSubscribedApp(appid) */
+            uint32_t appid = AU(1);
+            r = (appid == 601150 || dlc_installed(appid)) ? 1 : 0;
+            w64_log("[dlc] BIsSubscribedApp(%u) -> %llu", appid, (unsigned long long)r);
+        }
+        else if (k == 7) {                                    /* BIsDlcInstalled(appid) */
+            uint32_t appid = AU(1);
+            r = dlc_installed(appid) ? 1 : 0;
+            w64_log("[dlc] BIsDlcInstalled(%u) -> %llu", appid, (unsigned long long)r);
+        }
+        else if (k == 10) {                                   /* GetDLCCount */
+            r = (uint64_t)dlc_count();
+            w64_log("[dlc] GetDLCCount -> %llu", (unsigned long long)r);
+        }
+        else if (k == 11) {                                   /* BGetDLCDataByIndex(i, pAppID, pbAvailable, pchName, cchNameMax) */
+            int i = AI(1);
+            if (i >= 0 && i < dlc_count()) {
+                if (A(2)) wr32(A(2), g_dlc[i].appid);
+                if (A(3)) wr8(A(3), 1);
+                if (A(4) && AI(5) > 0) snprintf(AP(4), (size_t)AI(5), "%s", g_dlc[i].name);
+                r = 1;
+                w64_log("[dlc] BGetDLCDataByIndex(%d) -> appid=%u name=%s available=1", i, g_dlc[i].appid, g_dlc[i].name);
+            } else {
+                w64_log("[dlc] BGetDLCDataByIndex(%d) -> 0 (count=%d)", i, dlc_count());
+            }
+        }
+        else if (k == 12 || k == 13) w64_log("[dlc] %s(%u) ignored (local files only)", k == 12 ? "InstallDLC" : "UninstallDLC", AU(1));
         else if (k == 4) r = (uintptr_t)"english";
         else if (k == 5) r = (uintptr_t)"english";
-        else if (k == 15) r = 0;
-        else if (k == 19) r = 1;
+        else if (k == 15) { if (A(1) && AI(2) > 0) wr8(A(1), 0); r = 0; } /* GetCurrentBetaName: none */
+        else if (k == 18) {                                   /* GetAppInstallDir(appid, buf, cap) */
+            if (A(2) && AI(3) > 0) {
+                snprintf(AP(2), (size_t)AI(3), "C:\\Games\\DevilMayCry5");
+                r = strlen(AP(2));
+            }
+            w64_log("[dlc] GetAppInstallDir(%u) -> %llu", AU(1), (unsigned long long)r);
+        }
+        else if (k == 19) r = (AU(1) == 601150 || dlc_installed(AU(1))) ? 1 : 0; /* BIsAppInstalled */
         else if (k == 20) sret = 1;
+    } else if (!strncmp(ifn, "SteamMatchMaking", 16) || !strncmp(ifn, "SteamNetworking", 15) ||
+               !strncmp(ifn, "STEAMHTTP_INTERFACE_VERSION", 27) || !strncmp(ifn, "SteamHTTP", 9) ||
+               !strncmp(ifn, "SteamUnifiedMessages", 20)) {
+        if (!dup) w64_log("[net] %s offline -> 0", n);
+        r = 0;
     } else if (!strncmp(ifn, "STEAMREMOTESTORAGE_INTERFACE_VERSION", 36) || !strncmp(ifn, "SteamRemoteStorage", 18)) {
         /* ISteamRemoteStorage014 offline persistence under <userdir>/steam_saves/ */
         char sp[1280];
