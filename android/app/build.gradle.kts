@@ -6,11 +6,11 @@ android {
     ndkVersion = "27.3.13750724"
     buildToolsVersion = "35.0.0"
     defaultConfig {
-        applicationId = "ch.plum.re2recomp"
+        applicationId = "dev.rinto02.dmc5re2jit"
         minSdk = 29
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.3.5"
+        versionCode = 1
+        versionName = "0.1.0-dmc5"
         ndk { abiFilters += "arm64-v8a" }
         val isLazy = System.getenv("RE2_LAZY_JIT") != "0"
         buildConfigField("boolean", "LAZY_JIT", isLazy.toString())
@@ -31,6 +31,7 @@ android {
     signingConfigs {
         if (ks != null) create("own") {
             storeFile = file(ks)
+            storeType = "PKCS12"
             storePassword = System.getenv("RE2_KEYSTORE_PASSWORD")
             keyAlias = System.getenv("RE2_KEY_ALIAS")
             keyPassword = System.getenv("RE2_KEY_PASSWORD")

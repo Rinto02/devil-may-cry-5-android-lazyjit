@@ -32,16 +32,16 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Start screen for Resident Evil 2 Android: locates or imports PC game data
+ * Start screen for Devil May Cry 5 Android (RE2-fork JIT): locates or imports PC game data
  * (including removable SD cards via getExternalFilesDirs), manages Vulkan drivers
  * (Auto / Bundled Turnip / System / Custom .zip/.so), saves, presets, and launches the game.
  */
 public class Launcher extends Activity {
     private static final int PICK_FOLDER = 1, PICK_PACK = 2, PICK_DRIVER = 3, EXPORT_LOG = 4;
-    static final String PREFS = "re2recomp";
+    static final String PREFS = "dmc5re2jit";
     static final String PREF_RES = "res_mode";     // 540 | 720 | 900 | native
     static final String PREF_PRESET = "gfx_preset"; // low | balanced | high
-    static final String PREF_FPS = "fps_cap";      // 30 | 60
+    static final String PREF_FPS = "fps_cap";      // 30 | 50 | 60
     static final String PREF_TOUCH = "touch_mode"; // auto | on | off
 
     private TextView status, helpView;
@@ -175,7 +175,7 @@ public class Launcher extends Activity {
     }
 
     private String defaultPreset() { return "balanced"; }
-    private int defaultFps() { return isLowRamDevice() ? 30 : 60; }
+    private int defaultFps() { return isLowRamDevice() ? 30 : 50; }
     private String defaultRes() {
         if (!isLowRamDevice()) return "720";
         android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
@@ -204,7 +204,7 @@ public class Launcher extends Activity {
         resBtn.setText(getString(R.string.setting_res, getString(resStr)));
 
         int fps = p.getInt(PREF_FPS, defaultFps());
-        fpsBtn.setText(getString(R.string.setting_fps, getString(fps == 30 ? R.string.fps_30 : R.string.fps_60)));
+        fpsBtn.setText(getString(R.string.setting_fps, getString(fps == 30 ? R.string.fps_30 : fps == 50 ? R.string.fps_50 : R.string.fps_60)));
 
         String touch = p.getString(PREF_TOUCH, "auto");
         int tStr = R.string.touch_auto;
@@ -262,7 +262,7 @@ public class Launcher extends Activity {
 
     private void appendDiagnosticHeader(StringBuilder sb) {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        sb.append("=== Resident Evil 2 Android Diagnostic Header ===\n");
+        sb.append("=== Devil May Cry 5 Android (RE2-fork JIT) Diagnostic Header ===\n[dmc5-re2jit-v1] profile exe=DevilMayCry5.exe size=136837096 entry_rva=0x4492134 dx11=forced 1280x720 cap50\n");
         boolean hasAot = Re2Activity.hasBundledAot(this);
         sb.append("App: v").append(BuildConfig.VERSION_NAME)
           .append(" (code ").append(BuildConfig.VERSION_CODE)
@@ -495,7 +495,7 @@ public class Launcher extends Activity {
         fpsBtn = new Button(this);
         fpsBtn.setOnClickListener(v -> {
             SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-            int next = p.getInt(PREF_FPS, defaultFps()) == 60 ? 30 : 60;
+            int cur = p.getInt(PREF_FPS, defaultFps()); int next = cur == 50 ? 30 : cur == 30 ? 60 : 50;
             p.edit().putInt(PREF_FPS, next).apply();
             updateSettingButtons();
         });
@@ -600,7 +600,7 @@ public class Launcher extends Activity {
                 targetKind,
                 GameImporter.freeBytes(target) / 1e9,
                 target.getAbsolutePath(),
-                obb != null ? obb.getAbsolutePath() : "Android/obb/ch.plum.re2recomp",
+                obb != null ? obb.getAbsolutePath() : "Android/obb/dev.rinto02.dmc5re2jit",
                 saveDir(this).getAbsolutePath(),
                 userDir(this).getAbsolutePath()));
 

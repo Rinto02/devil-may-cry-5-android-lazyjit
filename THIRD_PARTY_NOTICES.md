@@ -1,8 +1,11 @@
 # Third-Party Notices
 
-This repository contains clean-room runtime, launcher, build tooling, and JIT glue code licensed under the MIT License (see `LICENSE`). It contains **no** copyrighted game binaries or game assets from *Resident Evil 2 / Biohazard RE:2* (© Capcom Co., Ltd.).
+This repository contains clean-room runtime, launcher, build tooling, and JIT glue code licensed under the MIT License (see `LICENSE`). It contains **no** copyrighted game binaries or game assets from *Devil May Cry 5* or *Resident Evil 2 / Biohazard RE:2* (© Capcom Co., Ltd.).
 
 Building the Android APK fetches and links the following open-source third-party projects:
+
+## Upstream RE2 runtime (Snap888)
+- **Project**: Snap888/resident-evil-2-android — clean-room Cranelift lazy JIT, Win64 runtime, DXVK-Native integration (MIT). This DMC5 adaptation forks that runtime; credit upstream.
 
 ## Cranelift (`cranelift-codegen`, `cranelift-frontend`)
 - **Project**: Bytecode Alliance / Wasmtime — <https://github.com/bytecodealliance/wasmtime>

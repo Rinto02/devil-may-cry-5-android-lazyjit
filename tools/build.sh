@@ -130,12 +130,12 @@ mkdir -p out
 RAW="android/app/build/outputs/apk/release/app-release.apk"
 ALIGNED="$ROOT/work/re2-aligned.apk"
 if [ "$MODE" = "aot" ]; then
-  OUT="out/ResidentEvil2-Android-AOT-$VER.apk"
+  OUT="out/DevilMayCry5-Android-AOT-$VER.apk"
 else
-  OUT="out/ResidentEvil2-Android-Lazy-$VER.apk"
+  OUT="out/DevilMayCry5-Android-Lazy-$VER.apk"
 fi
 "$BT/zipalign" -f -P 16 4 "$RAW" "$ALIGNED"
-"$BT/apksigner" sign --ks "$RE2_KEYSTORE" --ks-pass "pass:$RE2_KEYSTORE_PASSWORD" \
+"$BT/apksigner" sign --ks "$RE2_KEYSTORE" --ks-type PKCS12 --ks-pass "pass:$RE2_KEYSTORE_PASSWORD" \
   --ks-key-alias "$RE2_KEY_ALIAS" --key-pass "pass:$RE2_KEY_PASSWORD" \
   --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false \
   --out "$OUT" "$ALIGNED"

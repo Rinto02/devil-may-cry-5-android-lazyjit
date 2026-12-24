@@ -1,74 +1,86 @@
-# Clean-room Lazy JIT ARM64 Android APK builder (ZERO copyrighted game files, ZERO secrets).
-name: Build Lazy JIT APK (Clean-Room)
+# Devil May Cry 5 Android — RE2-fork Cranelift Lazy JIT APK (clean-room, zero game files).
+# Upstream runtime: Snap888/resident-evil-2-android (MIT). No Wine/Proton/Box64.
+name: Build DMC5 RE2-Fork JIT APK
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      publish_release:
-        description: 'Also publish/update a GitHub Release tag with the clean-room Lazy APK'
-        type: boolean
-        required: false
-        default: false
-      release_tag:
-        description: 'Release tag name when publish_release=true (e.g. v0.1.0-lazy)'
-        type: string
-        required: false
-        default: 'v0.1.0-lazy'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-lazy-apk:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Run clean-tree audit (zero copyrighted game bytes)
+      - name: Clean-tree audit (zero game bytes)
         run: python3 tools/audit_clean_tree.py
+
+      - name: Restore incremental caches
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            work/cargo
+            jit/target
+            android/.gradle
+            build/dxvk-src
+            third_party
+          key: dmc5-re2jit-${{ hashFiles('jit/Cargo.lock', 'gfx/dxvk/prepare.py', 'android/**/*.kts') }}
+          restore-keys: dmc5-re2jit-
+
+      - name: Decode stable signing keystore (fail if missing)
+        env:
+          KS_B64: ${{ secrets.DMC5_RE2_SIGN_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.DMC5_RE2_SIGN_PASS }}
+        run: |
+          test -n "$KS_B64" && test -n "$KS_PASS" || { echo "signing secrets missing"; exit 1; }
+          mkdir -p work
+          printf %s "$KS_B64" | base64 -d > work/sign.p12
+          test -s work/sign.p12
 
       - name: Free runner disk space
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
           df -h
 
-      - name: Build clean-room Lazy JIT APK
+      - name: Build DMC5 Lazy JIT APK
+        env:
+          RE2_KEYSTORE: /w/work/sign.p12
+          RE2_KEYSTORE_PASSWORD: ${{ secrets.DMC5_RE2_SIGN_PASS }}
+          RE2_KEY_ALIAS: dmc5re2jit
+          RE2_KEY_PASSWORD: ${{ secrets.DMC5_RE2_SIGN_PASS }}
         run: |
           chmod +x build.sh tools/build.sh tools/build_android_so.sh tools/fetch_deps.sh
           ./build.sh --lazy
           ls -lh out/*.apk out/SHA256SUMS.txt
           cat out/SHA256SUMS.txt
 
-      - name: Upload Lazy JIT APK artifact
-        uses: actions/upload-artifact@v4
+      - name: Verify APK present
+        run: |
+          APK=$(ls out/DevilMayCry5-Android-Lazy-*.apk | head -n1)
+          unzip -l "$APK" | head -20
+          echo "expected package dev.rinto02.dmc5re2jit signer SHA256 A1:ED:D3:04:8D:B8:5F:B2:B2:54:3F:F8:11:1D:80:28:0F:15:65:5D:17:17:5F:EE:49:3D:B5:E0:ED:9E:DF:88"
+
+      - name: Save incremental caches (even on failure)
+        if: always()
+        uses: actions/cache/save@v4
         with:
-          name: resident-evil-2-android-lazy-apk
           path: |
-            out/ResidentEvil2-Android-Lazy-*.apk
+            work/cargo
+            jit/target
+            android/.gradle
+            build/dxvk-src
+            third_party
+          key: dmc5-re2jit-${{ hashFiles('jit/Cargo.lock', 'gfx/dxvk/prepare.py', 'android/**/*.kts') }}-${{ github.run_id }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: devil-may-cry-5-android-re2jit-apk
+          path: |
+            out/DevilMayCry5-Android-Lazy-*.apk
             out/SHA256SUMS.txt
           retention-days: 30
-
-      - name: Publish Clean-Room Lazy JIT Release
-        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TAG="${{ github.ref_name }}"
-          else
-            TAG="${{ github.event.inputs.release_tag || 'v0.1.0-lazy' }}"
-          fi
-          APK=$(ls out/ResidentEvil2-Android-Lazy-*.apk | head -n 1)
-          NOTES="Clean-room **Lazy JIT Edition** (zero copyrighted game files, no PC build required). Install on ARM64 Android, import your legally owned **PC Resident Evil 2 / Biohazard RE:2 (DirectX 11 non-RT branch)** folder or ZIP/ZIP64 pack (internal storage or removable SD card), and play — x86-64 code from \`re2.exe\` compiles on-device via Cranelift ARM64 JIT into a persistent cache."
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" out/SHA256SUMS.txt --clobber
-          else
-            gh release create "$TAG" "$APK" out/SHA256SUMS.txt \
-              --title "Resident Evil 2 Android — Lazy JIT ($TAG)" \
-              --notes "$NOTES"
-          fi

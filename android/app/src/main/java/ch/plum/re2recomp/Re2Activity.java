@@ -27,7 +27,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 
 /**
- * Runs Resident Evil 2 / Biohazard RE:2 via Clean-Room Cranelift Lazy JIT:
+ * Runs Devil May Cry 5 via RE2-fork Clean-Room Cranelift Lazy JIT:
  * SDL3 hosts the Vulkan surface, input and audio; libmain.so hosts the Win64 runtime,
  * Cranelift ARM64 JIT, WASAPI audio sink, libadrenotools Vulkan loader, and Direct3D 11 via DXVK Native.
  */
@@ -181,7 +181,7 @@ public class Re2Activity extends SDLActivity {
 
         /* Graphics preset & FPS cap */
         String preset = (in != null && in.hasExtra("gfx_preset")) ? in.getStringExtra("gfx_preset") : prefs.getString(Launcher.PREF_PRESET, "balanced");
-        int fpsCap = (in != null && in.hasExtra("fps_cap")) ? in.getIntExtra("fps_cap", 60) : prefs.getInt(Launcher.PREF_FPS, 60);
+        int fpsCap = (in != null && in.hasExtra("fps_cap")) ? in.getIntExtra("fps_cap", 50) : prefs.getInt(Launcher.PREF_FPS, 50);
         nativeSetenv("W64_GFX_PRESET", preset);
         nativeSetenv("W64_FPS_CAP", String.valueOf(fpsCap));
         android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();

@@ -24,12 +24,12 @@ import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
 
 /**
- * Copies the player's own Resident Evil 2 (DX11 non-RT) PC installation into app storage
+ * Copies the player's own Devil May Cry 5 PC installation into app storage
  * (internal or removable SD card), or unpacks a ZIP/ZIP64 data pack via FileChannel.
  */
 final class GameImporter {
-    static final String MAIN_EXE = "re2.exe";
-    static final String MAIN_PAK = "re_chunk_000.pak";
+    static final String MAIN_EXE = "DevilMayCry5.exe";
+    static final String MAIN_PAK = "steam_api64.dll";
 
     interface Progress { void update(String file, long done, long total, long bytesPerSecond); }
 
@@ -176,7 +176,7 @@ final class GameImporter {
             for (File f : fs) {
                 String n = f.getName().toLowerCase(Locale.ROOT);
                 if (f.isFile() && f.canRead() && n.endsWith(".zip")
-                        && (!dir.equals(HUB_FALLBACK) || n.startsWith("re2") || n.startsWith("resident-evil-2") || n.startsWith("residentevil2")))
+                        && (!dir.equals(HUB_FALLBACK) || n.startsWith("dmc5") || n.startsWith("devil-may-cry-5") || n.startsWith("devilmaycry5")))
                     return f;
             }
         }
