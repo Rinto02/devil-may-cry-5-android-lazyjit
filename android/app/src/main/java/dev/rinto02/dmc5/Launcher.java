@@ -571,11 +571,11 @@ public class Launcher extends Activity {
         });
         Button aboutBtn = menuButton("\u24D8", getString(R.string.menu_about), false,
                 () -> showPanel(aboutPanel, allPanels));
-        for (Button b : new Button[] { play, optionsBtn, logsBtn, aboutBtn }) {
+        for (Button mb : new Button[] { play, optionsBtn, logsBtn, aboutBtn }) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
             lp.topMargin = dp(8);
-            mainPanel.addView(b, lp);
+            mainPanel.addView(mb, lp);
         }
         mainPanel.addView(footer(null));
 
