@@ -82,6 +82,7 @@ extern int32_t w64_jit_call_raw(SeCpu *c, uint64_t target);
 extern void w64_jit_stats(uint64_t *compiled_out, uint64_t *cached_out);
 
 extern void dispatch(CPU *c, uint64_t target);
+extern uint64_t w64_dispatch_recover_rip(void);
 extern int w64_native_call_fast_r(uint64_t *r, uint64_t fn);
 
 /* ---- register sync between w64 CPU and Cranelift SeCpu ---- */
@@ -174,10 +175,12 @@ static int32_t se_dispatch_bridge(SeCpu *sc, uint64_t target)
     sync_se_to_w64(c, sc);
     dispatch(c, target);
     sync_w64_to_se(sc, c);
-    /* v0.4.9: respect a rip the dispatcher chose (unknown-target recovery
-     * unwinds to the real caller, which may not be at [rsp]); only fall
-     * back to the stack return address when dispatch left rip unset. */
-    if (!sc->rip || sc->rip == target) sc->rip = ret_addr;
+    /* v0.4.10: normal dispatch resumes at the stack return address, always.
+     * Only unknown-target recovery (demon scene) overrides it, via the
+     * explicit flag; v0.4.9 kept the stale sc->rip for every host call and
+     * startup looped on the first one forever. */
+    uint64_t recover_rip = w64_dispatch_recover_rip();
+    sc->rip = recover_rip ? recover_rip : ret_addr;
     return SE_OK;
 }
 

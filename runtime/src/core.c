@@ -251,6 +251,14 @@ static treg_t g_threads[256];
 static int g_nthreads, g_live_threads;
 static __thread treg_t *t_reg;
 const char *w64_current_hostfn(void) { return g_slots[t_cur_slot].name ? g_slots[t_cur_slot].name : "?"; }
+/* v0.4.10: explicit recovery-rip channel. v0.4.9 let the JIT bridge keep
+ * sc->rip whenever dispatch left it nonzero, but normal hostfn dispatch
+ * never sets c->rip, so sync-back restored the stale guest rip and the
+ * first startup host call looped forever (0 presents, "Compiling JIT"
+ * overlay infinity). Only unknown-target recovery may override the
+ * bridge return address, and it must say so through this flag. */
+static __thread uint64_t t_recover_rip;
+uint64_t w64_dispatch_recover_rip(void) { uint64_t r = t_recover_rip; t_recover_rip = 0; return r; }
 /* Not implemented: by default log it (once per import) and return 0 like a failed call, so a
  * bring-up run shows every missing function it reaches; W64_HARD_IMPORTS=1 stops instead. */
 static void unimpl_import(CPU *c)
@@ -518,6 +526,7 @@ void dispatch(CPU *c, uint64_t target)
         c->rax = 0;
         if (caller) { c->rip = caller; c->rsp += caller_off + 8; }
         else c->rip = pop64(c);
+        t_recover_rip = c->rip;
         return;
     }
 }
@@ -668,6 +677,7 @@ uint64_t w64_callv(CPU *c, uint64_t fn, int n, const uint64_t *args, unsigned fl
     c->rsp = sp;
     push64(c, W64_RET_MAGIC);
     dispatch(c, fn);
+    (void)w64_dispatch_recover_rip();
     if (c->rsp != sp)
         w64_log("[call] %#llx returned with rsp off by %lld", (unsigned long long)fn, (long long)(c->rsp - sp));
     c->rsp = save_rsp;

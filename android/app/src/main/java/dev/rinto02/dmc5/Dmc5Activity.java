@@ -152,6 +152,8 @@ public class Dmc5Activity extends SDLActivity {
         return -1;
     }
     private LinearLayout bootOverlay;
+    private long bootStartMs = 0;
+    private boolean bootStuckLogged = false;
     private TextView bootTitleView, bootSubView;
     private final Handler bootHandler = new Handler(Looper.getMainLooper());
     private final Runnable bootPoll = new Runnable() {
@@ -165,6 +167,22 @@ public class Dmc5Activity extends SDLActivity {
                     return;
                 }
                 long comp = st[0], cached = st[1];
+                if (bootStartMs == 0) bootStartMs = System.currentTimeMillis();
+                long bootElapsedS = (System.currentTimeMillis() - bootStartMs) / 1000;
+                if (bootElapsedS >= 30) {
+                    /* v0.4.10: never infinity-wait silently. Say it is stuck,
+                     * keep polling in case presents start, log once. */
+                    if (!bootStuckLogged) {
+                        bootStuckLogged = true;
+                        Log.e("DevilMayCry5", "[boot] STUCK no presents after " + bootElapsedS
+                                + "s compiled_new=" + comp + " cached=" + cached);
+                    }
+                    bootSubView.setText("Still starting after " + bootElapsedS
+                            + "s \u2014 no frame yet (JIT " + comp + " new, " + cached
+                            + " cached). If this stays, export the LOG.");
+                    bootHandler.postDelayed(this, 1000);
+                    return;
+                }
                 if (comp > 0) {
                     bootSubView.setText(getString(R.string.boot_jit_compiling, comp, cached));
                 } else if (cached > 0) {

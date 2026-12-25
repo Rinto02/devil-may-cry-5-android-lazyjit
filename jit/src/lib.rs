@@ -59,8 +59,16 @@ impl JitEngine {
             return Some(hit);
         }
 
+        // v0.4.10 watchdog: name the function being compiled (bounded) and
+        // flag slow compiles, so a startup hang log shows where it stopped
+        // instead of an infinite "Compiling JIT" overlay.
+        let compile_start = std::time::Instant::now();
+        let seq = self.compiled_count.load(Ordering::Relaxed);
         let imgs = self.images.read().unwrap();
         let pe = imgs.iter().find(|p| p.contains_code(target))?;
+        if seq < 64 || (seq & 1023) == 0 {
+            eprintln!("[jit] compiling target=0x{target:x} rva=0x{:x} seq={seq}", target.wrapping_sub(pe.base));
+        }
         let has_eh = pe.is_eh_entry(target);
 
         let decoded = match decoder::decode_function(pe, target, 0) {
@@ -105,9 +113,14 @@ impl JitEngine {
         let func: SeNtFn64 = unsafe { core::mem::transmute(ptr) };
         self.nt_table.insert_tagged(target, func, has_eh);
         let n = self.compiled_count.fetch_add(1, Ordering::Relaxed) + 1;
+        let compile_ms = compile_start.elapsed().as_millis();
+        if compile_ms > 10_000 {
+            eprintln!("[jit] SLOW compile target=0x{target:x} elapsed_ms={compile_ms} insns={}",
+                      decoded.instructions.len());
+        }
         if n <= 8 || (n & (n - 1)) == 0 {
             eprintln!(
-                "[jit] compiled count={n} target=0x{target:x} insns={} bytes={} eh={}",
+                "[jit] compiled count={n} target=0x{target:x} insns={} bytes={} eh={} compile_ms={compile_ms}",
                 decoded.instructions.len(),
                 patched.len(),
                 has_eh as u8
