@@ -174,7 +174,10 @@ static int32_t se_dispatch_bridge(SeCpu *sc, uint64_t target)
     sync_se_to_w64(c, sc);
     dispatch(c, target);
     sync_w64_to_se(sc, c);
-    sc->rip = ret_addr;
+    /* v0.4.9: respect a rip the dispatcher chose (unknown-target recovery
+     * unwinds to the real caller, which may not be at [rsp]); only fall
+     * back to the stack return address when dispatch left rip unset. */
+    if (!sc->rip || sc->rip == target) sc->rip = ret_addr;
     return SE_OK;
 }
 

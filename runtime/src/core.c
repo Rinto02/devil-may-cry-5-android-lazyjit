@@ -484,8 +484,40 @@ void dispatch(CPU *c, uint64_t target)
             w64_backtrace(c);
         }
         if (n > 512) w64_fatal(c, "dispatch to unknown guest address %#llx (recovery cap)", (unsigned long long)target);
+        /* v0.4.9: the return address is NOT always at [rsp]. DMC5 demon scene
+         * (2026-12-25 log): unknown target = heap object (rcx==target, [target]
+         * = guest vtable), real caller 0x1424c9dcd sat at [rsp+0x10]. pop64()
+         * took a saved qword as rip, the bridge resumed there, and each next
+         * stack qword became another unknown target (#2-#5) until frames
+         * desynced (rsp off by -400), the game thread left its loop and
+         * presents stopped -> black screen, audio continuing. Unwind to the
+         * first plausible guest return address on the stack instead. */
+        uint64_t caller = 0, caller_off = 0;
+        for (uint64_t off = 0; off <= 0x80; off += 8) {
+            uint64_t v = rd64(c->rsp + off);
+            w64_module_t *m = w64_module_by_va(v);
+            if (m && v > m->base + 0x1000) { caller = v; caller_off = off; break; }
+        }
+        if (n <= 16) {
+            uint64_t vt = 0;
+            FILE *mf = fopen("/proc/self/maps", "r");
+            if (mf) { char line[512];
+                while (fgets(line, sizeof line, mf)) { unsigned long long a,b; char pr[8]={0};
+                    if (sscanf(line,"%llx-%llx %7s",&a,&b,pr)==3 && target>=a && target+64<=b && pr[0]=='r') vt = rd64(target); }
+                fclose(mf); }
+            w64_log("[dispatch-recover] v0.4.9 caller=%#llx rsp_off=%#llx last_hostfn=%s target_vtable=%#llx vt_slots=%#llx %#llx %#llx %#llx stack=%#llx %#llx %#llx %#llx",
+                    (unsigned long long)caller, (unsigned long long)caller_off,
+                    w64_current_hostfn(), (unsigned long long)vt,
+                    (unsigned long long)(w64_module_by_va(vt) ? rd64(vt) : 0),
+                    (unsigned long long)(w64_module_by_va(vt) ? rd64(vt + 8) : 0),
+                    (unsigned long long)(w64_module_by_va(vt) ? rd64(vt + 16) : 0),
+                    (unsigned long long)(w64_module_by_va(vt) ? rd64(vt + 24) : 0),
+                    (unsigned long long)rd64(c->rsp), (unsigned long long)rd64(c->rsp + 8),
+                    (unsigned long long)rd64(c->rsp + 16), (unsigned long long)rd64(c->rsp + 24));
+        }
         c->rax = 0;
-        c->rip = pop64(c);
+        if (caller) { c->rip = caller; c->rsp += caller_off + 8; }
+        else c->rip = pop64(c);
         return;
     }
 }
